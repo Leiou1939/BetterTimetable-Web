@@ -1,7 +1,7 @@
 // Development-only static server, bound to local loopback.
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
-const files={'/':'index.html','/index.html':'index.html','/model.js':'model.js','/app.js':'app.js','/style.css':'style.css','/logo.webp':'logo.webp','/manifest.webmanifest':'manifest.webmanifest','/sw.js':'sw.js'};
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.webmanifest':'application/manifest+json'};
+const files={'/':'index.html','/index.html':'index.html','/model.js':'model.js','/app.js':'app.js','/style.css':'style.css','/logo.webp':'logo.webp','/logo-display.svg':'logo-display.svg','/manifest.webmanifest':'manifest.webmanifest','/sw.js':'sw.js'};
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.svg':'image/svg+xml','.webmanifest':'application/manifest+json'};
 http.createServer((req,res)=>{
   const filename=files[new URL(req.url,'http://localhost').pathname];
   if(!filename||!['GET','HEAD'].includes(req.method)){res.writeHead(404);res.end();return;}
