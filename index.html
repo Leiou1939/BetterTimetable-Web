@@ -31,7 +31,7 @@
         <div class="week-control"><button class="icon-btn" id="prev" aria-label="上一周">‹</button><div><strong id="week" aria-live="polite"></strong><p id="range"></p></div><button class="icon-btn" id="next" aria-label="下一周">›</button></div>
         <div class="right-controls"><button id="today" class="secondary">本周</button><button id="extra" class="secondary" type="button" hidden>其他课程</button></div>
       </div>
-      <div class="grid-scroll" tabindex="0" aria-label="完整周课表"><div id="grid"></div></div>
+      <div id="grid-viewport" class="grid-scroll" tabindex="0" aria-label="完整周课表，左右滑动切换周次"><div id="grid" class="week-grid"><div id="time-axis" class="time-axis"></div><div id="day-viewport" class="day-viewport"><div id="week-days" class="week-days"></div></div></div></div>
       <div id="empty-week" hidden>本周没有课程，请切换至其他周次查看。</div>
     </section>
   </main>
@@ -54,7 +54,7 @@
     </form>
   </dialog>
   <dialog id="settings-dialog"><div class="dialog-top"><h2>课表设置</h2><button class="icon-btn close" aria-label="关闭">×</button></div>
-    <nav class="settings-tabs" aria-label="设置分类">
+    <nav id="settings-tabs" class="settings-tabs" aria-label="设置分类">
       <button id="tab-schedule" type="button" aria-pressed="true">课表</button><button id="tab-periods" type="button" aria-pressed="false">作息</button><button id="tab-data" type="button" aria-pressed="false">数据</button><button id="tab-about" type="button" aria-pressed="false">关于</button>
     </nav>
     <div id="panel-schedule" class="settings-panel"><form id="settings-form">
@@ -66,6 +66,7 @@
       <div class="period-edit-heading"><span>节次</span><span>上课时间</span><span>下课时间</span></div>
       <div id="period-editor" class="period-editor"></div>
       <p id="period-error" role="alert" class="pdf-warning" hidden></p>
+      <button class="secondary full" id="default-periods" type="button">恢复默认作息</button>
       <button class="primary full" type="submit">保存作息</button>
     </form></div>
     <div id="panel-data" class="settings-panel" hidden>

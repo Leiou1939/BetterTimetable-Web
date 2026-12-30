@@ -15,14 +15,14 @@ test('browser favicon and Web header use the transparent original logo',()=>{
   assert.equal(Buffer.from(svg.match(/data:image\/webp;base64,([^" ]+)/)[1],'base64').compare(bitmap),0);
 });
 function boot(saved,failSave=false){
-  class Element{constructor(){this.children=[];this.textContent='';this.hidden=false;this.dataset={};this.attributes={};this.style={setProperty(){}};this.classList={toggle(){}};}append(...els){this.children.push(...els);}replaceChildren(...els){this.children=els;}setAttribute(k,v){this.attributes[k]=v;}addEventListener(){}showModal(){this.open=true;}close(){this.open=false;}}
+  class Element{constructor(){this.children=[];this.textContent='';this.hidden=false;this.dataset={};this.attributes={};this.listeners={};this.style={setProperty(){}};this.classList={toggle(){}};}append(...els){for(const e of els){e.parent=this;this.children.push(e);}}replaceChildren(...els){this.children=[];this.append(...els);}remove(){if(this.parent)this.parent.children=this.parent.children.filter(e=>e!==this);}setAttribute(k,v){this.attributes[k]=v;}addEventListener(name,fn){this.listeners[name]=fn;}showModal(){this.open=true;}close(){this.open=false;}}
   const nodes=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Element()]));
   let stored=saved;const context=vm.createContext({window:{Timetable:M},document:{getElementById:id=>{assert.ok(nodes[id],`missing #${id}`);return nodes[id];},createElement:()=>new Element(),querySelectorAll:()=>[]},localStorage:{getItem:()=>stored?JSON.stringify(stored):null,setItem:(_,v)=>{if(failSave)throw Error('storage blocked');stored=JSON.parse(v);}},navigator:{},location:{protocol:'file:'}});
   vm.runInContext(script,context);return {nodes,context,getSaved:()=>stored};
 }
 test('restored timetable opens directly without personal header or success banner',()=>{
   const {nodes}=boot({mode:'imported',data:{...M.demo(),source:'pdf',student:{name:'测试学生',term:'测试学期'},schoolId:'synu'}});
-  assert.ok(nodes.grid.children.length>0);assert.equal(nodes.status.textContent,'');assert.ok(nodes['empty-state'].hidden);assert.equal(nodes.schedule.hidden,false);assert.ok(!nodes.term&&!nodes.school&&!nodes['notice-text']);assert.match(html,/<header[^>]*>[\s\S]*?id="import"[\s\S]*?<\/header>/);
+  assert.ok(nodes['week-days'].children.length>0);assert.equal(nodes.status.textContent,'');assert.ok(nodes['empty-state'].hidden);assert.equal(nodes.schedule.hidden,false);assert.ok(!nodes.term&&!nodes.school&&!nodes['notice-text']);assert.match(html,/<header[^>]*>[\s\S]*?id="import"[\s\S]*?<\/header>/);
 });
 test('settings categories, editable periods, saved times, and plain week label',()=>{
   const d=M.demo();const {nodes,context,getSaved}=boot({mode:'imported',data:d});
@@ -31,8 +31,8 @@ test('settings categories, editable periods, saved times, and plain week label',
   nodes.settings.onclick();assert.equal(nodes['panel-schedule'].hidden,false);nodes['tab-periods'].onclick();assert.equal(nodes['panel-schedule'].hidden,true);assert.equal(nodes['panel-periods'].hidden,false);assert.equal(nodes['tab-periods'].attributes['aria-pressed'],'true');
   const inputs=nodes['period-editor'].children[0].children;inputs[1].value='08:30';inputs[2].value='08:20';nodes['period-form'].onsubmit({preventDefault(){}});assert.equal(nodes['period-error'].hidden,false);assert.equal(getSaved().data.periods[0].start,d.periods[0].start);
   inputs[2].value='09:10';nodes['period-form'].onsubmit({preventDefault(){}});assert.equal(getSaved().data.periods[0].start,'08:30');assert.equal(getSaved().data.periods[0].end,'09:10');assert.equal(nodes.week.textContent,'第 2 周');
-  const periods=nodes.grid.children[1+d.dayCount];assert.equal(periods.children[0].children[1].textContent,'08:30');assert.equal(periods.children[0].children[2].textContent,'09:10');
-  const restored=boot(getSaved());assert.equal(restored.nodes.grid.children[1+d.dayCount].children[0].children[1].textContent,'08:30');
+  const periods=nodes['time-axis'].children[1];assert.equal(periods.children[0].children[1].textContent,'08:30');assert.equal(periods.children[0].children[2].textContent,'09:10');
+  const restored=boot(getSaved());assert.equal(restored.nodes['time-axis'].children[1].children[0].children[1].textContent,'08:30');
 });
 test('manual times entered before importing PDF survive import',()=>{
   const {nodes,context}=boot(null);nodes.settings.onclick();const row=nodes['period-editor'].children[0].children;row[1].value='08:15';row[2].value='09:00';nodes['period-form'].onsubmit({preventDefault(){}});
@@ -44,15 +44,38 @@ test('successful replacement clears status, unsuccessful storage still warns',()
 });
 test('fresh, cleared, and previously saved demo states show only the import action',()=>{
   for(const saved of [null,{mode:'demo',data:M.demo()},{mode:'empty',data:{...M.demo(),courses:[]}}]){
-    const {nodes,context}=boot(saved);assert.equal(nodes.schedule.hidden,true);assert.equal(nodes['empty-state'].hidden,false);assert.equal(nodes.grid.children.length,0);assert.equal(vm.runInContext('data.courses.length',context),0);nodes['empty-import'].onclick();assert.equal(nodes['import-choice'].open,true);assert.equal(nodes.import.hidden,true);
+    const {nodes,context}=boot(saved);assert.equal(nodes.schedule.hidden,true);assert.equal(nodes['empty-state'].hidden,false);assert.equal(nodes['week-days'].children.length,0);assert.equal(vm.runInContext('data.courses.length',context),0);nodes['empty-import'].onclick();assert.equal(nodes['import-choice'].open,true);assert.equal(nodes.import.hidden,true);
   }
   assert.doesNotMatch(html,/恢复示例课表|当前支持两校的文字层 PDF|直接选择教务系统导出的原始课表文件|PDF 通常不含具体上下课时间|pdf-use-default/);
   const css=fs.readFileSync(path.join(__dirname,'../style.css'),'utf8');assert.match(css,/\.schedule-card,\.schedule-card \*[^{]*\{[^}]*-webkit-user-select:none;user-select:none/);
 });
-test('PDF submission stores untimed lesson periods and immediately displays the imported schedule',()=>{
+test('PDF submission uses the eleven supplied default lesson times and immediately displays the imported schedule',()=>{
   const {nodes,context}=boot(null);const d=M.demo();context.sample={student:{},schoolId:'synu',dayCount:5,maxWeek:20,courses:d.courses,pages:1,warnings:[]};
   vm.runInContext("previewPdf(sample,'synu')",context);nodes['pdf-start'].value=d.termStartDate;nodes['pdf-form'].onsubmit({preventDefault(){}});
-  assert.equal(nodes.schedule.hidden,false);assert.equal(nodes['empty-state'].hidden,true);assert.ok(vm.runInContext('data.periods.every(p=>!p.start&&!p.end)',context));assert.equal(nodes['pdf-preview'].open,false);
+  assert.equal(nodes.schedule.hidden,false);assert.equal(nodes['empty-state'].hidden,true);assert.equal(vm.runInContext('data.periods.map(p=>p.start+"-"+p.end).join(",")',context),'08:20-09:05,09:10-09:55,10:10-10:55,11:00-11:45,13:15-14:00,14:05-14:50,15:00-15:45,15:50-16:35,17:30-18:15,18:25-19:10,19:15-20:00');assert.equal(nodes['pdf-preview'].open,false);
+});
+test('legacy PDF gets missing defaults without overwriting manually set times; reset fills the editor',()=>{
+  const d=M.demo(),periods=[{index:1,start:'08:00',end:'08:45'},{index:2,start:'',end:''}];const {nodes,context,getSaved}=boot({mode:'imported',data:{...d,source:'pdf',periods}});
+  assert.equal(getSaved().timeDefaultsVersion,1);assert.equal(vm.runInContext('data.periods[0].start',context),'08:00');assert.equal(vm.runInContext('data.periods[1].start',context),'09:10');assert.equal(vm.runInContext('data.periods.length',context),11);
+  nodes.settings.onclick();nodes['default-periods'].onclick();assert.equal(nodes['period-editor'].children[0].children[1].value,'08:20');assert.equal(nodes['period-editor'].children[10].children[2].value,'20:00');
+});
+test('horizontal gestures change weeks, reject vertical gestures, enforce semester bounds and suppress swipe clicks',()=>{
+  const {nodes,context}=boot({mode:'imported',data:M.demo()});const v=nodes['grid-viewport'];v.clientWidth=390;
+  const fire=(name,x,y)=>v.listeners[name]({pointerId:1,isPrimary:true,button:0,clientX:x,clientY:y,preventDefault(){}});
+  const swipe=(from,to,dy=0)=>{fire('pointerdown',from,100);fire('pointermove',to,100+dy);fire('pointerup',to,100+dy);};
+  swipe(100,220);assert.equal(nodes.week.textContent,'第 1 周');swipe(250,100);assert.equal(nodes.week.textContent,'第 2 周');
+  let blocked=false;v.listeners.click({detail:1,preventDefault(){blocked=true;},stopImmediatePropagation(){}});assert.equal(blocked,true);
+  swipe(100,250);assert.equal(nodes.week.textContent,'第 1 周');swipe(250,245,100);assert.equal(nodes.week.textContent,'第 1 周');
+  vm.runInContext('setWeek(data.totalWeeks)',context);swipe(250,100);assert.equal(nodes.week.textContent,'第 20 周');
+  fire('pointerdown',150,100);fire('pointermove',250,100);fire('pointercancel',250,100);assert.equal(nodes.week.textContent,'第 20 周');
+});
+test('button and swipe paging animate the same day layer without moving the lesson-time column; about animates',()=>{
+  const {nodes}=boot({mode:'imported',data:M.demo()});const viewport=nodes['grid-viewport'],days=nodes['week-days'],axis=nodes['time-axis'],records=[];
+  const mock=(label)=>function(frames,options){records.push({label,frames,options});return {cancel(){},finished:new Promise(()=>{})};};
+  Object.getPrototypeOf(days).animate=mock('overlay');days.animate=mock('days');axis.animate=mock('axis');nodes['panel-about'].animate=mock('about');nodes['day-viewport'].clientWidth=340;
+  nodes.next.onclick();assert.equal(records.find(r=>r.label==='days').frames[0].transform,'translate3d(340px,0,0)');assert.ok(!records.some(r=>r.label==='axis'));
+  records.length=0;const fire=(name,x)=>viewport.listeners[name]({pointerId:1,isPrimary:true,button:0,clientX:x,clientY:100,preventDefault(){}});fire('pointerdown',250);fire('pointermove',130);assert.equal(days.style.transform,'translate3d(-120px,0,0)');fire('pointerup',130);assert.equal(records.find(r=>r.label==='days').frames[0].transform,'translate3d(220px,0,0)');assert.equal(nodes.week.textContent,'第 3 周');assert.ok(!records.some(r=>r.label==='axis'));
+  nodes.settings.onclick();nodes['tab-about'].onclick();assert.equal(nodes['panel-about'].hidden,false);assert.ok(records.some(r=>r.label==='about'));
 });
 test('course cards scale with the row count and extra courses do not extend the calendar',()=>{
   const d=M.demo(),data={...d,courses:[{id:'late',name:'晚课',day:0,periodFrom:10,periodTo:11,weeks:[1]},{id:'extra',name:'其他课程',day:0,periodFrom:0,periodTo:0,weeks:[1]}]};
