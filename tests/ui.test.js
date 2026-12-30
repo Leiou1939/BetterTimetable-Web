@@ -110,6 +110,25 @@ test('horizontal gestures change weeks, reject vertical gestures, enforce semest
   vm.runInContext('setWeek(data.totalWeeks)',context);swipe(250,100);assert.equal(nodes.week.textContent,'第 20 周');
   fire('pointerdown',150,100);fire('pointermove',250,100);fire('pointercancel',250,100);assert.equal(nodes.week.textContent,'第 20 周');
 });
+test('mobile touch drag survives pointer cancellation, supports short swipes, and cancels pinch',()=>{
+  const {nodes}=boot({mode:'imported',data:M.demo()});const v=nodes['grid-viewport'];v.clientWidth=390;nodes['day-viewport'].clientWidth=340;
+  let prevented=0;const t=(x,y=100,id=7)=>({identifier:id,clientX:x,clientY:y});
+  const event=(touches,changedTouches=[])=>({touches,changedTouches,cancelable:true,preventDefault(){prevented++;}});
+  const tap=t(260);v.listeners.touchstart(event([tap]));v.listeners.touchend(event([],[tap]));assert.equal(prevented,0);
+  v.listeners.touchstart(event([t(260)]));v.listeners.touchmove(event([t(240)]));
+  v.listeners.lostpointercapture({pointerType:'touch',pointerId:7,target:nodes['week-days']});
+  v.listeners.pointercancel({pointerType:'touch',pointerId:7});
+  v.listeners.touchmove(event([t(195)]));assert.equal(nodes['week-days'].style.transform,'translate3d(-65px,0,0)');
+  v.listeners.touchend(event([],[t(195)]));assert.equal(nodes.week.textContent,'第 2 周');assert.ok(prevented>0);
+  v.listeners.touchstart(event([t(260)]));v.listeners.touchmove(event([t(230)]));v.listeners.touchstart(event([t(230),t(100,100,8)]));v.listeners.touchend(event([],[t(100)]));assert.equal(nodes.week.textContent,'第 2 周');
+  v.listeners.touchstart(event([t(260)]));v.listeners.touchmove(event([t(255,180)]));v.listeners.touchend(event([],[t(100,180)]));assert.equal(nodes.week.textContent,'第 2 周');
+});
+test('mobile controls suppress native tap highlight while retaining keyboard focus',()=>{
+  const css=fs.readFileSync(path.join(__dirname,'../style.css'),'utf8');
+  assert.match(css,/-webkit-tap-highlight-color:transparent/);
+  assert.match(css,/button:focus:not\(:focus-visible\)\{outline:none\}/);
+  assert.match(css,/\.grid-scroll\{touch-action:pinch-zoom/);
+});
 test('button and swipe paging animate the same day layer without moving the lesson-time column; about animates',()=>{
   const {nodes}=boot({mode:'imported',data:M.demo()});const viewport=nodes['grid-viewport'],days=nodes['week-days'],axis=nodes['time-axis'],records=[];
   const mock=(label)=>function(frames,options){records.push({label,frames,options});return {cancel(){},finished:new Promise(()=>{})};};

@@ -160,7 +160,7 @@ function beginSwipe(e){
 function moveSwipe(e){
   if(!drag||e.pointerId!==drag.id)return;
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-  if(!drag.active){if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){drag=null;return;}if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(dy)*1.2)return;drag.active=true;viewport.classList.toggle('dragging',true);viewport.setPointerCapture?.(e.pointerId);}
+  if(!drag.active){if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){drag=null;return;}if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(dy)*1.2)return;drag.active=true;viewport.classList.toggle('dragging',true);if(e.pointerType!=='touch')viewport.setPointerCapture?.(e.pointerId);}
   e.preventDefault();const dir=dx<0?1:-1,valid=week+dir>=1&&week+dir<=data.totalWeeks;
   drag.offset=Math.max(-drag.width,Math.min(drag.width,dx))*(valid?1:.22);
   if(dir!==drag.dir){overlay?.remove();overlay=null;drag.dir=dir;if(valid&&drag.width&&!reducedMotion())overlay=makeOverlay(week+dir);}
@@ -169,19 +169,41 @@ function moveSwipe(e){
 function endSwipe(e,cancel=false){
   if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;viewport.classList.toggle('dragging',false);if(!d.active)return;
   suppressUntil=Date.now()+450;
-  const distance=Math.abs(d.offset),threshold=Math.min(90,Math.max(42,d.width*.22));
+  const distance=Math.abs(d.offset),threshold=Math.min(64,Math.max(30,d.width*.16));
   const valid=week+d.dir>=1&&week+d.dir<=data.totalWeeks;
   if(!cancel&&valid&&(distance>=threshold||(distance>=24&&Date.now()-d.at<220))){setWeek(week+d.dir,d.offset);return;}
   const g=$('week-days');if(overlay&&typeof g.animate==='function'&&!reducedMotion()){playSlide(g,overlay,d.offset,0,d.dir*d.width+d.offset,d.dir*d.width);}
   else if(typeof g.animate==='function'&&!reducedMotion()){const a=g.animate([{transform:slideX(d.offset)},{transform:slideX(0)}],{duration:180,easing:'ease-out',fill:'both'});motion=[a];a.finished.then(()=>{if(motion.includes(a))clearMotion();},()=>{});}
   else clearMotion();
 }
-viewport.addEventListener('pointerdown',beginSwipe);
-viewport.addEventListener('pointermove',moveSwipe);
-viewport.addEventListener('pointerup',e=>endSwipe(e));
-viewport.addEventListener('pointercancel',e=>endSwipe(e,true));
-viewport.addEventListener('lostpointercapture',e=>endSwipe(e,true));
-viewport.addEventListener('pointerleave',()=>{if(drag&&!drag.active)drag=null;});
+// Native touch events avoid iOS implicit pointer capture and premature gesture cancellation.
+const mousePointer=e=>e.pointerType!=='touch';
+viewport.addEventListener('pointerdown',e=>{if(mousePointer(e))beginSwipe(e);});
+viewport.addEventListener('pointermove',e=>{if(mousePointer(e))moveSwipe(e);});
+viewport.addEventListener('pointerup',e=>{if(mousePointer(e))endSwipe(e);});
+viewport.addEventListener('pointercancel',e=>{if(mousePointer(e))endSwipe(e,true);});
+viewport.addEventListener('lostpointercapture',e=>{if(mousePointer(e)&&e.target===viewport)endSwipe(e,true);});
+viewport.addEventListener('pointerleave',e=>{if(mousePointer(e)&&drag&&!drag.active)drag=null;});
+const touchPointer=(e,t)=>({pointerId:t.identifier,pointerType:'touch',isPrimary:true,button:0,clientX:t.clientX,clientY:t.clientY,preventDefault:()=>{if(e.cancelable!==false)e.preventDefault();}});
+const trackedTouch=list=>Array.from(list||[]).find(t=>drag&&t.identifier===drag.id);
+viewport.addEventListener('touchstart',e=>{
+  if(e.touches.length!==1){if(drag)endSwipe({pointerId:drag.id},true);return;}
+  beginSwipe(touchPointer(e,e.touches[0]));
+},{passive:true});
+viewport.addEventListener('touchmove',e=>{
+  if(e.touches.length!==1){if(drag)endSwipe({pointerId:drag.id},true);return;}
+  const t=trackedTouch(e.touches);if(t)moveSwipe(touchPointer(e,t));
+},{passive:false});
+viewport.addEventListener('touchend',e=>{
+  const t=trackedTouch(e.changedTouches);if(!t)return;
+  const p=touchPointer(e,t);
+  if(drag.active||Math.abs(p.clientX-drag.x)>=8)moveSwipe(p);
+  if(drag?.active)p.preventDefault();
+  endSwipe(p);
+},{passive:false});
+viewport.addEventListener('touchcancel',e=>{
+  const t=trackedTouch(e.changedTouches);if(t)endSwipe(touchPointer(e,t),true);
+},{passive:true});
 viewport.addEventListener('click',e=>{if(e.detail&&Date.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
 function replace(next,nextMode){clearMotion();data=next;mode=nextMode;week=M.currentWeek(data);const ok=save();if(ok)message('');render();if(nextMode==='imported')requestPersistence();return ok;}
 function confirmReplace(){return mode!=='imported'||window.confirm('当前课表将被替换，请确认已备份需要保留的课表。');}
