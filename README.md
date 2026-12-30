@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="logo.webp" width="104" alt="星启课表 Logo">
+<img src="logo-display.svg" width="104" alt="星启课表 Logo">
 
 # 星启课表 Web
 
@@ -124,12 +124,12 @@ npm test
 | `app.js` | 导入、交互、设置和本地存储 |
 | `manifest.webmanifest` | 网页应用清单 |
 | `sw.js` | 静态资源离线缓存 |
-| `logo.webp` | 星启课表官方品牌图标 |
+| `logo.webp`、`logo-display.svg` | 官方原始 Logo 与透明圆角展示资源 |
 | `serve.js`、`tests/` | 本地开发服务器及测试 |
 
 ### 静态部署
 
-将 `index.html`、`style.css`、`model.js`、`app.js`、`logo.webp`、`manifest.webmanifest`、`sw.js` 放在同一静态网站目录，通过 HTTPS 提供访问即可使用。无需部署 Node.js 后端或数据库。
+将 `index.html`、`style.css`、`model.js`、`app.js`、`logo.webp`、`logo-display.svg`、`manifest.webmanifest`、`sw.js` 放在同一静态网站目录，通过 HTTPS 提供访问即可使用。无需部署 Node.js 后端或数据库。
 
 测试环境与正式环境应独立，验证通过后再发布到正式站点。不同域名的浏览器本地课表不会自动共享，请通过 JSON 备份迁移。
 
