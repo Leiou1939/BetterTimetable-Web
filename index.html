@@ -57,6 +57,7 @@
     <nav id="settings-tabs" class="settings-tabs" aria-label="设置分类">
       <button id="tab-schedule" type="button" aria-pressed="true">课表</button><button id="tab-periods" type="button" aria-pressed="false">作息</button><button id="tab-data" type="button" aria-pressed="false">数据</button><button id="tab-about" type="button" aria-pressed="false">关于</button>
     </nav>
+    <div id="settings-content" class="settings-content">
     <div id="panel-schedule" class="settings-panel"><form id="settings-form">
       <label class="field">开学第一周的星期一<input type="date" id="start" required></label>
       <label class="field">学期总周数<input type="number" min="1" max="30" id="total" required></label>
@@ -82,13 +83,18 @@
       <button class="secondary full" id="install-about" type="button">添加到主屏幕</button>
       <button class="secondary full" id="help">使用帮助</button>
     </div>
+    </div>
   </dialog>
   <dialog id="install-dialog"><div class="dialog-top"><h2>添加到主屏幕</h2><button class="icon-btn close" aria-label="关闭">×</button></div>
     <div class="install-brand"><img src="logo-display.svg" alt=""><strong>星启课表</strong></div>
     <ol class="install-steps"><li>使用 iPhone 或 iPad 的 Safari 打开星启课表网页。</li><li>点击分享按钮（方框向上箭头）。</li><li>选择「添加到主屏幕」，如有「作为 Web App 打开」则开启。</li><li>点击「添加」，之后从主屏幕图标打开。</li></ol>
-    <p id="install-local" class="muted" hidden>本地 HTML 测试版不能安装为完整网页应用，请使用正式部署的 HTTPS 页面。</p>
-    <p class="muted">若从主屏幕打开后没有原课表，请从 Safari 导出备份，再在主屏幕版中恢复。</p>
     <button class="primary full close">知道了</button>
+  </dialog>
+  <dialog id="install-suggestion"><div class="dialog-top"><h2>添加到主屏幕</h2><button class="icon-btn close" aria-label="关闭">×</button></div>
+    <div class="install-brand"><img src="logo-display.svg" alt=""><strong>星启课表</strong></div>
+    <p>将星启课表添加到主屏幕，随时打开查看课表。</p>
+    <button id="install-guide" class="primary full" type="button">查看添加步骤</button>
+    <button class="secondary full close" type="button">稍后</button>
   </dialog>
   <dialog id="help-dialog"><div class="dialog-top"><h2>使用帮助</h2><button class="icon-btn close" aria-label="关闭">×</button></div>
     <h3>直接导入 PDF</h3><p>在沈阳师范大学或沈阳航空航天大学教务系统导出文字层 PDF，保存到本机文件，选择对应高校和 PDF 文件，核对识别结果后确认开学日期及总周数。</p>

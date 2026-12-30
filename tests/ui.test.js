@@ -17,7 +17,7 @@ test('browser favicon and Web header use the transparent original logo',()=>{
 function boot(saved,failSave=false,env={}){
   class Element{constructor(){this.children=[];this.textContent='';this.hidden=false;this.dataset={};this.attributes={};this.listeners={};this.style={setProperty(){}};this.classList={toggle(){}};}append(...els){for(const e of els){e.parent=this;this.children.push(e);}}replaceChildren(...els){this.children=[];this.append(...els);}remove(){if(this.parent)this.parent.children=this.parent.children.filter(e=>e!==this);}setAttribute(k,v){this.attributes[k]=v;}addEventListener(name,fn){this.listeners[name]=fn;}showModal(){this.open=true;}close(){this.open=false;}}
   const nodes=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Element()]));
-  let stored=saved;const context=vm.createContext({window:{Timetable:M,confirm:()=>true,...env.window},document:{getElementById:id=>{assert.ok(nodes[id],`missing #${id}`);return nodes[id];},createElement:()=>new Element(),querySelectorAll:()=>[]},localStorage:{getItem:()=>stored?JSON.stringify(stored):null,setItem:(_,v)=>{if(failSave)throw Error('storage blocked');stored=JSON.parse(v);}},navigator:env.navigator||{},location:{protocol:env.protocol||'file:'},setTimeout,clearTimeout});
+  let stored=saved;const meta=env.meta||new Map();const context=vm.createContext({window:{Timetable:M,confirm:()=>true,...env.window},document:{getElementById:id=>{assert.ok(nodes[id],`missing #${id}`);return nodes[id];},createElement:()=>new Element(),querySelectorAll:()=>[]},localStorage:{getItem:k=>k==='betterTimetable.web.v1'?(stored?JSON.stringify(stored):null):meta.get(k)||null,setItem:(k,v)=>{if(failSave)throw Error('storage blocked');if(k==='betterTimetable.web.v1')stored=JSON.parse(v);else meta.set(k,v);}},navigator:env.navigator||{},location:{protocol:env.protocol||'file:'},setTimeout,clearTimeout});
   vm.runInContext(script,context);return {nodes,context,getSaved:()=>stored};
 }
 test('restored timetable opens directly without personal header or success banner',()=>{
@@ -44,10 +44,26 @@ test('IndexedDB can save when localStorage is blocked',async()=>{
   vm.runInContext("replace(M.demo(),'imported')",first.context);await finishStorage(first.context);assert.equal(first.nodes.status.textContent,'');assert.ok(mirror.get().data.courses.length>0);assert.match(first.nodes['storage-state'].textContent,/已保存在本机/);
 });
 test('iOS installation guide, standalone detection, and persistence request',async()=>{
-  const {nodes}=boot(null,false,{protocol:'https:',navigator:{userAgent:'iPhone',storage:{persist:async()=>true}}});assert.equal(nodes.install.hidden,false);nodes.install.onclick();assert.equal(nodes['install-dialog'].open,true);assert.equal(nodes['install-local'].hidden,true);
+  const {nodes}=boot(null,false,{protocol:'https:',navigator:{userAgent:'iPhone',storage:{persist:async()=>true}}});assert.equal(nodes.install.hidden,false);nodes.install.onclick();assert.equal(nodes['install-dialog'].open,true);assert.ok(!nodes['install-local']);
   await nodes['protect-storage'].onclick();assert.equal(nodes['protect-storage'].hidden,true);
   const installed=boot(null,false,{protocol:'https:',navigator:{userAgent:'iPhone',standalone:true}});assert.equal(installed.nodes.install.hidden,true);assert.equal(installed.nodes['install-about'].hidden,true);
   const manifest=JSON.parse(fs.readFileSync(path.join(__dirname,'../manifest.webmanifest'),'utf8'));assert.equal(manifest.display,'standalone');assert.deepEqual(manifest.icons.map(i=>i.sizes),['192x192','512x512']);for(const n of [180,192,512]){const img=fs.readFileSync(path.join(__dirname,`../logo-${n}.png`));assert.equal(img.readUInt32BE(16),n);assert.equal(img.readUInt32BE(20),n);}assert.match(html,/rel="apple-touch-icon" sizes="180x180" href="logo-180.png"/);
+});
+test('settings uses a fixed clipped content viewport and the install guide omits the two removed paragraphs',()=>{
+  assert.match(html,/id="settings-content" class="settings-content"/);assert.doesNotMatch(html,/本地 HTML 测试版不能安装为完整网页应用|若从主屏幕打开后没有原课表/);
+  const css=fs.readFileSync(path.join(__dirname,'../style.css'),'utf8');assert.match(css,/#settings-dialog\[open\]\{height:min\(540px,calc\(100vh - 24px\)\)/);assert.match(css,/\.settings-content\{flex:1;min-height:0;position:relative;overflow:hidden\}/);
+});
+test('iOS HTTPS proactively suggests installation only once after a schedule exists',async()=>{
+  const meta=new Map(),env={protocol:'https:',navigator:{userAgent:'iPhone'},meta},saved={mode:'imported',data:M.demo()};
+  const empty=boot(null,false,env);await finishStorage(empty.context);assert.ok(!empty.nodes['install-suggestion'].open);
+  const first=boot(saved,false,env);await finishStorage(first.context);assert.equal(first.nodes['install-suggestion'].open,true);assert.equal(meta.get('betterTimetable.web.installHint.v1'),'1');first.nodes['install-guide'].onclick();assert.equal(first.nodes['install-suggestion'].open,false);assert.equal(first.nodes['install-dialog'].open,true);
+  const again=boot(saved,false,env);await finishStorage(again.context);assert.ok(!again.nodes['install-suggestion'].open);
+  const installed=boot(saved,false,{protocol:'https:',navigator:{userAgent:'iPhone',standalone:true}});await finishStorage(installed.context);assert.ok(!installed.nodes['install-suggestion'].open);
+  const local=boot(saved,false,{protocol:'file:',navigator:{userAgent:'iPhone'}});await finishStorage(local.context);assert.ok(!local.nodes['install-suggestion'].open);
+});
+test('supported browsers request the native install prompt only from an install button action',async()=>{
+  const listeners={};const {nodes}=boot(null,false,{protocol:'https:',window:{addEventListener:(name,fn)=>{listeners[name]=fn;}}});let prompted=0,prevented=false;
+  listeners.beforeinstallprompt({preventDefault(){prevented=true;},prompt:async()=>{prompted++;}});assert.equal(prevented,true);assert.equal(nodes.install.hidden,false);assert.equal(prompted,0);await nodes.install.onclick();assert.equal(prompted,1);assert.ok(!nodes['install-dialog'].open);listeners.appinstalled();assert.equal(nodes.install.hidden,true);assert.equal(nodes['install-about'].hidden,true);
 });
 test('settings categories, editable periods, saved times, and plain week label',()=>{
   const d=M.demo();const {nodes,context,getSaved}=boot({mode:'imported',data:d});

@@ -216,7 +216,7 @@ $('file').addEventListener('change',async e=>{
   importing=true;$('import').disabled=true;$('empty-import').disabled=true;
   try{
     if(isPdf){message('正在本地解析 PDF，请稍候…');const result=await window.TimetablePDF.parse(await f.arrayBuffer());message('');previewPdf(result,selectedSchool);}
-    else {const next=M.parse(await f.text());if(!confirmReplace())return;replace(next,'imported');}
+    else {const next=M.parse(await f.text());if(!confirmReplace())return;replace(next,'imported');maybeSuggestInstall();}
   }catch(err){message('导入失败：'+err.message+' 原有课表未修改。',true);}
   finally{importing=false;$('import').disabled=false;$('empty-import').disabled=false;}
 });
@@ -232,7 +232,7 @@ $('pdf-form').onsubmit=e=>{
     const periods=Array.from({length:maxPeriod},(_,i)=>(keepTimes&&data.periods.find(t=>t.index===i+1))||defaultPeriod(i+1));
     const next=M.normalize({schemaVersion:1,source:'pdf',student:p.student,schoolId:p.schoolId,termStartDate:start,totalWeeks:total,dayCount:p.dayCount,periods,courses:p.courses});
     if(!confirmReplace())return;
-    $('pdf-preview').close();pendingPdf=null;replace(next,'imported');
+    $('pdf-preview').close();pendingPdf=null;replace(next,'imported');maybeSuggestInstall();
   }catch(err){$('pdf-error').textContent=err.message;$('pdf-error').hidden=false;}
 };
 $('pdf-preview').addEventListener('close',()=>{pendingPdf=null;});
@@ -280,14 +280,30 @@ const canClearCache=location.protocol!=='file:'&&!!window.caches;
 $('clear-cache').hidden=!canClearCache;
 $('clear-cache').onclick=async()=>{const output=$('cache-result');output.hidden=false;try{const keys=await window.caches.keys();await Promise.all(keys.filter(k=>k.startsWith('better-timetable-web-')).map(k=>window.caches.delete(k)));output.textContent='网页缓存已清理，课表数据保留。';}catch{output.textContent='未能清理网页缓存，请重试。';}};
 function isIOS(){return /iPhone|iPad|iPod/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);}
-function isStandalone(){return navigator.standalone===true||window.matchMedia?.('(display-mode: standalone)').matches===true;}
-function updateInstall(){const standalone=isStandalone();$('install').hidden=standalone||!isIOS();$('install-about').hidden=standalone;$('install-local').hidden=location.protocol!=='file:';}
-function openInstall(){if($('settings-dialog').open)$('settings-dialog').close();$('install-dialog').showModal();}
-$('install').onclick=openInstall;$('install-about').onclick=openInstall;window.matchMedia?.('(display-mode: standalone)').addEventListener?.('change',updateInstall);updateInstall();
+let nativeInstall=null,installedNow=false,installSuggested=false;
+const INSTALL_HINT_KEY='betterTimetable.web.installHint.v1';
+function isStandalone(){return installedNow||navigator.standalone===true||window.matchMedia?.('(display-mode: standalone)').matches===true;}
+function rememberInstallHint(){installSuggested=true;try{localStorage.setItem(INSTALL_HINT_KEY,'1');}catch{}}
+function hasInstallHint(){if(installSuggested)return true;try{return localStorage.getItem(INSTALL_HINT_KEY)==='1';}catch{return false;}}
+function updateInstall(){const standalone=isStandalone();$('install').hidden=standalone||(!isIOS()&&!nativeInstall);$('install-about').hidden=standalone;}
+function maybeSuggestInstall(){
+  if(!isIOS()||isStandalone()||location.protocol!=='https:'||mode==='empty'||!data.courses.length||hasInstallHint())return;
+  if(document.querySelector?.('dialog[open]'))return;
+  rememberInstallHint();$('install-suggestion').showModal();
+}
+async function openInstall(){
+  if($('settings-dialog').open)$('settings-dialog').close();if($('install-suggestion').open)$('install-suggestion').close();rememberInstallHint();
+  if(nativeInstall){const prompt=nativeInstall;nativeInstall=null;try{await prompt.prompt();}catch{$('install-dialog').showModal();}updateInstall();return;}
+  $('install-dialog').showModal();
+}
+$('install').onclick=openInstall;$('install-about').onclick=openInstall;$('install-guide').onclick=openInstall;
+window.addEventListener?.('beforeinstallprompt',e=>{e.preventDefault();nativeInstall=e;updateInstall();});
+window.addEventListener?.('appinstalled',()=>{installedNow=true;nativeInstall=null;rememberInstallHint();updateInstall();});
+window.matchMedia?.('(display-mode: standalone)').addEventListener?.('change',updateInstall);updateInstall();
 $('clear').onclick=()=>{if(!window.confirm('确定清除当前课表？未备份的课程将无法恢复。'))return;$('settings-dialog').close();replace(blankData(),'empty');};
 $('extra').onclick=()=>$('extra-dialog').showModal();
 $('help').onclick=()=>{$('settings-dialog').close();$('help-dialog').showModal();};
 for(const b of document.querySelectorAll('.close'))b.onclick=()=>b.closest('dialog').close();
-load();render();updateStorageUI();const startupRecovery=recoverMirror();
+load();render();updateStorageUI();const startupRecovery=recoverMirror();startupRecovery.then(maybeSuggestInstall);
 if(navigator.storage?.persisted)navigator.storage.persisted().then(granted=>{storageProtected=granted;updateStorageUI();}).catch(()=>{});
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});

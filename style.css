@@ -70,3 +70,12 @@ main{width:100%;max-width:1196px;margin:0 auto;flex:1;min-height:0;display:flex;
 #week{font-variant-numeric:tabular-nums}
 .top-actions .install-top{padding:7px 10px;font-size:12px;white-space:nowrap}.storage-card{background:#f4f7fb;border-radius:10px;padding:11px 12px;margin-bottom:7px}.storage-card p{margin:5px 0 0}.install-brand{display:flex;align-items:center;gap:12px;margin:4px 0 16px}.install-brand img{width:52px;height:52px}.install-steps{padding-left:22px;line-height:1.6;font-size:14px}.install-steps li{margin:8px 0}
 @media(max-width:600px){.top-actions .install-top{padding:6px 5px;font-size:10px;line-height:1.2}.top-actions{gap:4px}}
+/* All settings categories share one fixed viewport. Only their contents scroll. */
+#settings-dialog[open]{height:min(540px,calc(100vh - 24px));height:min(540px,calc(100dvh - 24px));display:flex;flex-direction:column;overflow:hidden}
+#settings-dialog .dialog-top,#settings-dialog .settings-tabs{flex:none}
+.settings-content{flex:1;min-height:0;position:relative;overflow:hidden}
+.settings-content .settings-panel{height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;padding:1px 2px 4px}
+#period-form{height:100%;min-height:0;display:flex;flex-direction:column}
+#period-form .period-edit-heading,#period-form .full,#period-error{flex:none}
+#period-form .period-editor{flex:1;min-height:0;max-height:none;overflow:auto}
+@media(max-height:430px){#settings-dialog[open]{padding:12px}#settings-dialog .dialog-top{margin-bottom:8px}#settings-dialog .settings-tabs{margin-bottom:8px}#period-form .period-editor{max-height:none;min-height:42px}}
