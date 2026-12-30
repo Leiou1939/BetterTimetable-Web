@@ -20,3 +20,9 @@ test('successful replacement clears status, unsuccessful storage still warns',()
   let {nodes,context}=boot(null);assert.equal(nodes.count.textContent,'示例课表');vm.runInContext("message('处理中');replace(M.demo(),'imported')",context);assert.equal(nodes.status.textContent,'');assert.ok(nodes.count.hidden);
   ({nodes,context}=boot(null,true));vm.runInContext("replace(M.demo(),'imported')",context);assert.match(nodes.status.textContent,/无法保存课表/);
 });
+test('course cards scale with the row count and extra courses do not extend the calendar',()=>{
+  const d=M.demo(),data={...d,courses:[{id:'late',name:'晚课',day:0,periodFrom:10,periodTo:11,weeks:[1]},{id:'extra',name:'其他课程',day:0,periodFrom:0,periodTo:0,weeks:[1]}]};
+  const {nodes,context}=boot({mode:'imported',data});
+  const last=vm.runInContext("courseCard({name:'晚课',periodFrom:10,periodTo:11},0,1,11)",context);
+  const pct=s=>Number(s.match(/([\d.]+)%/)[1]);assert.ok(Math.abs(pct(last.style.top)+pct(last.style.height)-100)<1e-9);assert.equal(nodes.extra.hidden,false);assert.equal(nodes.extra.textContent,'其他 1');assert.equal(nodes['extra-list'].children.length,1);assert.match(html,/<dialog id="extra-dialog">/);assert.doesNotMatch(html,/<footer>/);
+});

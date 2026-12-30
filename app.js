@@ -27,14 +27,14 @@ const colors=[
 ];
 function color(c){let h=0;for(const x of c.name)h=(Math.imul(h,31)+x.codePointAt(0))|0;return colors[(h>>>0)%colors.length];}
 function compactDate(s){return Number(s.slice(5,7))+'/'+Number(s.slice(8));}
-function courseCard(c,lane,count){
+function courseCard(c,lane,count,rows){
   const b=el('button','course');b.type='button';
   const [fill,ink,accent]=color(c);
   b.style.setProperty('--fill',fill);b.style.setProperty('--ink',ink);b.style.setProperty('--accent',accent);
-  b.style.top='calc(var(--period) * '+(c.periodFrom-1)+' + 3px)';
-  b.style.height='calc(var(--period) * '+(c.periodTo-c.periodFrom+1)+' - 6px)';
-  b.style.left='calc('+lane/count*100+'% + 3px)';
-  b.style.width='calc('+100/count+'% - 6px)';
+  b.style.top='calc('+((c.periodFrom-1)/rows*100)+'% + 1px)';
+  b.style.height='calc('+((c.periodTo-c.periodFrom+1)/rows*100)+'% - 2px)';
+  b.style.left='calc('+lane/count*100+'% + 1px)';
+  b.style.width='calc('+100/count+'% - 2px)';
   b.dataset.short=String(c.periodFrom===c.periodTo);
   b.append(el('strong','',c.name+(c.isMakeup?' · 补':'')));
   if(c.room||c.campus)b.append(el('span','',c.campus+c.room));
@@ -64,11 +64,11 @@ function render(){
   g.append(periods);
   for(let d=0;d<data.dayCount;d++){
     const col=el('div','day-column'+(M.dateAt(start,d)===M.today()?' current':''));
-    for(const {course,lane,count} of M.layout(fixed.filter(c=>c.day===d)))col.append(courseCard(course,lane,count));
+    for(const {course,lane,count} of M.layout(fixed.filter(c=>c.day===d)))col.append(courseCard(course,lane,count,rows));
     g.append(col);
   }
-  const extras=active.filter(M.isExtra);$('extra').hidden=!extras.length;$('extra-list').replaceChildren();
-  for(const c of extras){const b=el('button','extra-button',c.name);b.onclick=()=>showCourse(c);$('extra-list').append(b);}
+  const extras=active.filter(M.isExtra);$('extra').hidden=!extras.length;$('extra').textContent='其他 '+extras.length;$('extra-list').replaceChildren();
+  for(const c of extras){const b=el('button','extra-button',c.name);b.onclick=()=>{$('extra-dialog').close();showCourse(c);};$('extra-list').append(b);}
 }
 function showCourse(c){
   const body=$('detail-body');body.replaceChildren(el('h2','',c.name));const [fill,ink,accent]=color(c);
@@ -147,7 +147,8 @@ $('backup').onclick=()=>{
 };
  $('demo').onclick=()=>{if(!confirmReplace())return;$('settings-dialog').close();replace(M.demo(),'demo');};
  $('clear').onclick=()=>{if(!window.confirm('确定清除当前课表？未备份的课程将无法恢复。'))return;$('settings-dialog').close();const blank={...M.demo(),student:{term:''},courses:[]};replace(M.normalize(blank),'empty');};
-$('help').onclick=()=>$('help-dialog').showModal();
+$('extra').onclick=()=>$('extra-dialog').showModal();
+$('help').onclick=()=>{$('settings-dialog').close();$('help-dialog').showModal();};
 for(const b of document.querySelectorAll('.close'))b.onclick=()=>b.closest('dialog').close();
 load();render();
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});

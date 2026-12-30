@@ -26,15 +26,14 @@
     <section class="schedule-card" aria-label="周课表">
       <div class="schedule-head">
         <div class="week-control"><button class="icon-btn" id="prev" aria-label="上一周">‹</button><div><label class="sr-only" for="week">周次</label><select id="week"></select><p id="range"></p></div><button class="icon-btn" id="next" aria-label="下一周">›</button></div>
-        <div class="right-controls"><button id="today" class="secondary">本周</button><span id="count"></span></div>
+        <div class="right-controls"><button id="today" class="secondary">本周</button><button id="extra" class="secondary" type="button" hidden>其他课程</button><span id="count"></span></div>
       </div>
-      <div class="grid-scroll" tabindex="0" aria-label="课表，可横向滚动"><div id="grid"></div></div>
+      <div class="grid-scroll" tabindex="0" aria-label="完整周课表"><div id="grid"></div></div>
       <div id="empty-week" hidden>本周没有课程，请切换至其他周次查看。</div>
     </section>
-    <section class="extras" id="extra" hidden><h2>无固定节次课程</h2><div id="extra-list"></div></section>
-    <footer><span><i class="shield">◇</i> 课表保存在当前浏览器，不上传服务器</span><button id="help" class="text-btn">使用帮助</button></footer>
   </main>
   <dialog id="detail"><div class="dialog-top"><span class="eyebrow">课程详情</span><button class="icon-btn close" aria-label="关闭">×</button></div><div id="detail-body"></div><button class="primary full close">完成</button></dialog>
+  <dialog id="extra-dialog"><div class="dialog-top"><h2>无固定节次课程</h2><button class="icon-btn close" aria-label="关闭">×</button></div><div id="extra-list"></div><button class="primary full close">完成</button></dialog>
   <dialog id="import-choice"><div class="dialog-top"><h2>导入课表</h2><button class="icon-btn close" aria-label="关闭">×</button></div>
     <p class="muted">直接选择教务系统导出的原始课表文件，文件在设备上解析。</p>
     <label class="field">高校<select id="pdf-school"><option value="synu">沈阳师范大学</option><option value="sau">沈阳航空航天大学</option></select></label>
@@ -65,6 +64,7 @@
     <button class="secondary full" id="backup">导出 JSON 备份</button>
     <button class="secondary full" id="demo">恢复示例课表</button>
     <button class="danger full" id="clear">清除本地课表</button>
+    <button class="secondary full" id="help">使用帮助</button>
     <p class="muted">清除浏览器数据、无痕模式或更换设备可能导致课表丢失，请定期备份。</p>
   </dialog>
   <dialog id="help-dialog"><div class="dialog-top"><h2>使用帮助</h2><button class="icon-btn close" aria-label="关闭">×</button></div>
