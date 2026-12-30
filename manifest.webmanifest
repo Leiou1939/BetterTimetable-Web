@@ -1,12 +1,19 @@
 {
   "id": "./",
-  "name": "�����α� Web",
-  "short_name": "�����α�",
+  "name": "星启课表 Web",
+  "short_name": "星启课表",
   "lang": "zh-CN",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f5f7fb",
   "theme_color": "#f5f7fb",
-  "icons": [{"src":"logo.webp","sizes":"1080x1080","type":"image/webp","purpose":"any"}]
+  "icons": [
+    {
+      "src": "logo.webp",
+      "sizes": "1080x1080",
+      "type": "image/webp",
+      "purpose": "any"
+    }
+  ]
 }

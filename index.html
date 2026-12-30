@@ -5,60 +5,79 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f5f7fb">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="�����α�">
-  <title>�����α� �� Web</title>
+  <meta name="apple-mobile-web-app-title" content="星启课表">
+  <title>星启课表 · Web</title>
   <link rel="icon" href="logo.webp">
   <link rel="apple-touch-icon" href="logo.webp">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
   <script defer src="model.js"></script>
+  <script defer src="pdf.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><img src="logo-display.svg" alt=""><div><strong>�����α�</strong><small>BetterTimetable Web</small></div></div>
-    <div class="top-actions"><span class="version">0.0.1 Beta</span><button id="settings" class="icon-btn" aria-label="����" title="����">?</button></div>
+    <div class="brand"><img src="logo-display.svg" alt=""><div><strong>星启课表</strong><small>BetterTimetable Web</small></div></div>
+    <div class="top-actions"><span class="version">0.0.1 Beta</span><button id="settings" class="icon-btn" aria-label="设置" title="设置">⚙</button></div>
   </header>
   <main>
     <section class="intro">
-      <div><p class="eyebrow" id="term">�ҵĿα�</p><h1>�γ̰���</h1><p class="sub" id="school"></p></div>
-      <button class="primary" id="import">�� ����α�</button>
-      <input type="file" id="file" accept=".json,.ics,application/json,text/calendar" hidden>
+      <div><p class="eyebrow" id="term">我的课表</p><h1>课程安排</h1><p class="sub" id="school"></p></div>
+      <button class="primary" id="import">＋ 导入课表</button>
+      <input type="file" id="file" accept=".pdf,.json,.ics,application/pdf,application/json,text/calendar" hidden>
     </section>
     <div class="notice" id="notice"><span class="notice-dot"></span><span id="notice-text"></span></div>
     <div id="status" role="status" aria-live="polite"></div>
-    <section class="schedule-card" aria-label="�ܿα�">
+    <section class="schedule-card" aria-label="周课表">
       <div class="schedule-head">
-        <div class="week-control"><button class="icon-btn" id="prev" aria-label="��һ��">?</button><div><label class="sr-only" for="week">�ܴ�</label><select id="week"></select><p id="range"></p></div><button class="icon-btn" id="next" aria-label="��һ��">?</button></div>
-        <div class="right-controls"><button id="today" class="secondary">����</button><span id="count"></span></div>
+        <div class="week-control"><button class="icon-btn" id="prev" aria-label="上一周">‹</button><div><label class="sr-only" for="week">周次</label><select id="week"></select><p id="range"></p></div><button class="icon-btn" id="next" aria-label="下一周">›</button></div>
+        <div class="right-controls"><button id="today" class="secondary">本周</button><span id="count"></span></div>
       </div>
-      <div class="grid-scroll" tabindex="0" aria-label="�α����ɺ������">
-        <div id="grid"></div>
-      </div>
-      <div id="empty-week" hidden>����û�пγ̣������л������ܴβ鿴��</div>
+      <div class="grid-scroll" tabindex="0" aria-label="课表，可横向滚动"><div id="grid"></div></div>
+      <div id="empty-week" hidden>本周没有课程，请切换至其他周次查看。</div>
     </section>
-    <section class="extras" id="extra" hidden><h2>�޹̶��ڴογ�</h2><div id="extra-list"></div></section>
-    <footer><span><i class="shield">?</i> �α��������ڵ�ǰ����������ϴ�������</span><button id="help" class="text-btn">ʹ�ð���</button></footer>
+    <section class="extras" id="extra" hidden><h2>无固定节次课程</h2><div id="extra-list"></div></section>
+    <footer><span><i class="shield">◇</i> 课表保存在当前浏览器，不上传服务器</span><button id="help" class="text-btn">使用帮助</button></footer>
   </main>
-  <dialog id="detail"><div class="dialog-top"><span class="eyebrow">�γ�����</span><button class="icon-btn close" aria-label="�ر�">��</button></div><div id="detail-body"></div><button class="primary full close">���</button></dialog>
-  <dialog id="settings-dialog"><div class="dialog-top"><h2>�α�����</h2><button class="icon-btn close" aria-label="�ر�">��</button></div>
+  <dialog id="detail"><div class="dialog-top"><span class="eyebrow">课程详情</span><button class="icon-btn close" aria-label="关闭">×</button></div><div id="detail-body"></div><button class="primary full close">完成</button></dialog>
+  <dialog id="import-choice"><div class="dialog-top"><h2>导入课表</h2><button class="icon-btn close" aria-label="关闭">×</button></div>
+    <p class="muted">直接选择教务系统导出的原始课表文件，文件在设备上解析。</p>
+    <label class="field">高校<select id="pdf-school"><option value="synu">沈阳师范大学</option><option value="sau">沈阳航空航天大学</option></select></label>
+    <button class="primary full" id="choose-pdf">选择 PDF 课表</button>
+    <div class="divider"></div>
+    <button class="secondary full" id="choose-backup">导入 JSON 备份 / Android ICS</button>
+    <p class="muted">当前支持两校的文字层 PDF（Beta）；扫描件、XLS、DOCX 暂不支持。</p>
+  </dialog>
+  <dialog id="pdf-preview"><div class="dialog-top"><h2>核对 PDF 课表</h2><button class="icon-btn close" aria-label="关闭">×</button></div>
+    <p id="pdf-summary" class="muted"></p><p id="pdf-warnings" class="pdf-warning" hidden></p>
+    <div id="pdf-list" class="pdf-list" tabindex="0" aria-label="识别的课程列表"></div>
+    <form id="pdf-form">
+      <label class="field">开学第一周的星期一<input type="date" id="pdf-start" required></label>
+      <label class="field">学期总周数<input type="number" min="1" max="30" id="pdf-total" required></label>
+      <label class="check-field"><input type="checkbox" id="pdf-use-default"> 使用 Android 版默认作息时间（仅在与学校实际作息一致时勾选）</label>
+      <p class="muted">PDF 通常不含具体上下课时间。未勾选时只显示节次。请核对每门课程，确认后才会替换原课表。</p>
+      <p id="pdf-error" role="alert" class="pdf-warning" hidden></p>
+      <button class="primary full" type="submit">确认导入</button>
+    </form>
+  </dialog>
+  <dialog id="settings-dialog"><div class="dialog-top"><h2>课表设置</h2><button class="icon-btn close" aria-label="关闭">×</button></div>
     <form id="settings-form">
-      <label class="field">��ѧ��һ����һ<input type="date" id="start" required></label>
-      <label class="field">ѧ��������<input type="number" min="1" max="30" id="total" required></label>
-      <button class="primary full" type="submit">��������</button>
+      <label class="field">开学第一周的星期一<input type="date" id="start" required></label>
+      <label class="field">学期总周数<input type="number" min="1" max="30" id="total" required></label>
+      <button class="primary full" type="submit">保存设置</button>
     </form>
     <div class="divider"></div>
-    <button class="secondary full" id="backup">���� JSON ����</button>
-    <button class="secondary full" id="demo">�ָ�ʾ���α�</button>
-    <button class="danger full" id="clear">������ؿα�</button>
-    <p class="muted">������������ݡ��޺����������豸���ܵ��±��ؿα���ʧ���붨�ڱ��ݡ�</p>
+    <button class="secondary full" id="backup">导出 JSON 备份</button>
+    <button class="secondary full" id="demo">恢复示例课表</button>
+    <button class="danger full" id="clear">清除本地课表</button>
+    <p class="muted">清除浏览器数据、无痕模式或更换设备可能导致课表丢失，请定期备份。</p>
   </dialog>
-  <dialog id="help-dialog"><div class="dialog-top"><h2>ʹ�ð���</h2><button class="icon-btn close" aria-label="�ر�">��</button></div>
-    <h3>����α�</h3><p>�ڰ�׿�������α��е��������ļ���.ics����ͨ������Ͷ�͡������ļ����ļ�Ӧ�ô����豸����ѡ���롣Ҳ�ɵ����ڲ���ʽ�� JSON �α�����ҳ�汸�ݡ�</p>
-    <p>��׿�� ICS ����������ʱ��δ�����Ŀγ̣��Ҳ����޹̶��ڴογ̣�ѧ�����������������е�����ѧУԭʼ PDF��XLS��DOCX �����ݲ�֧�֡�</p>
-    <h3>���ӵ� iPhone ����Ļ</h3><p>ʹ�� Safari ���Ѳ���� HTTPS ��ҳ���������ť��ѡ�����ӵ�����Ļ����</p>
-    <h3>�����α�����</h3><p>��������������ر��棬��ʹ���˻�����ͬ��������������������е��� JSON ���ݡ�</p>
-    <button class="primary full close">֪����</button>
+  <dialog id="help-dialog"><div class="dialog-top"><h2>使用帮助</h2><button class="icon-btn close" aria-label="关闭">×</button></div>
+    <h3>直接导入 PDF</h3><p>在沈阳师范大学或沈阳航空航天大学教务系统导出文字层 PDF，保存到本机文件，选择对应高校和 PDF 文件，核对识别结果后确认开学日期及总周数。</p>
+    <p>扫描版 PDF、其他学校的原始课表、XLS 和 DOCX 暂不支持。JSON 用于备份，Android 版专用 ICS 可用于迁移；ICS 可能只包含导出日期后的课程。</p>
+    <h3>添加到 iPhone 主屏幕</h3><p>使用 Safari 打开 HTTPS 页面，点击分享按钮，选择「添加到主屏幕」。</p>
+    <h3>保护课表数据</h3><p>浏览器在本机保存课表，不使用账号或云同步。建议定期导出 JSON 备份。</p>
+    <button class="primary full close">知道了</button>
   </dialog>
 </body>
 </html>
