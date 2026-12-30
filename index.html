@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="星启课表">
   <title>星启课表 · Web</title>
   <link rel="icon" type="image/svg+xml" sizes="any" href="logo-display.svg">
-  <link rel="apple-touch-icon" href="logo.webp">
+  <link rel="apple-touch-icon" sizes="180x180" href="logo-180.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
   <script defer src="model.js"></script>
@@ -18,7 +18,7 @@
 <body>
   <header class="topbar">
     <div class="brand"><img src="logo-display.svg" alt=""><strong>星启课表</strong></div>
-    <div class="top-actions"><button class="primary" id="import">导入课表</button><button id="settings" class="icon-btn" aria-label="设置" title="设置">⚙</button></div>
+    <div class="top-actions"><button class="primary" id="import">导入课表</button><button id="install" class="secondary install-top" type="button" hidden>添加到主屏幕</button><button id="settings" class="icon-btn" aria-label="设置" title="设置">⚙</button></div>
   </header>
   <main>
     <input type="file" id="file" accept=".pdf,.json,.ics,application/pdf,application/json,text/calendar" hidden>
@@ -70,13 +70,25 @@
       <button class="primary full" type="submit">保存作息</button>
     </form></div>
     <div id="panel-data" class="settings-panel" hidden>
+      <div class="storage-card"><strong>课表存储</strong><p id="storage-state" class="muted" role="status"></p><button id="protect-storage" class="secondary full" type="button" hidden>加强存储保护</button></div>
       <button class="secondary full" id="backup">导出 JSON 备份</button>
+      <button class="secondary full" id="restore-backup">恢复备份</button>
+      <button class="secondary full" id="clear-cache" type="button" hidden>清理网页缓存</button>
+      <p id="cache-result" class="muted" role="status" hidden></p>
       <button class="danger full" id="clear">清除本地课表</button>
     </div>
     <div id="panel-about" class="settings-panel" hidden>
       <div class="settings-brand"><img src="logo-display.svg" alt=""><strong>星启课表 Web</strong></div>
+      <button class="secondary full" id="install-about" type="button">添加到主屏幕</button>
       <button class="secondary full" id="help">使用帮助</button>
     </div>
+  </dialog>
+  <dialog id="install-dialog"><div class="dialog-top"><h2>添加到主屏幕</h2><button class="icon-btn close" aria-label="关闭">×</button></div>
+    <div class="install-brand"><img src="logo-display.svg" alt=""><strong>星启课表</strong></div>
+    <ol class="install-steps"><li>使用 iPhone 或 iPad 的 Safari 打开星启课表网页。</li><li>点击分享按钮（方框向上箭头）。</li><li>选择「添加到主屏幕」，如有「作为 Web App 打开」则开启。</li><li>点击「添加」，之后从主屏幕图标打开。</li></ol>
+    <p id="install-local" class="muted" hidden>本地 HTML 测试版不能安装为完整网页应用，请使用正式部署的 HTTPS 页面。</p>
+    <p class="muted">若从主屏幕打开后没有原课表，请从 Safari 导出备份，再在主屏幕版中恢复。</p>
+    <button class="primary full close">知道了</button>
   </dialog>
   <dialog id="help-dialog"><div class="dialog-top"><h2>使用帮助</h2><button class="icon-btn close" aria-label="关闭">×</button></div>
     <h3>直接导入 PDF</h3><p>在沈阳师范大学或沈阳航空航天大学教务系统导出文字层 PDF，保存到本机文件，选择对应高校和 PDF 文件，核对识别结果后确认开学日期及总周数。</p>

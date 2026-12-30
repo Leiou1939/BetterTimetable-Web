@@ -14,15 +14,40 @@ test('browser favicon and Web header use the transparent original logo',()=>{
   assert.match(svg,/<clipPath id="logo-outer">/);assert.match(svg,/<image[^>]+clip-path="url\(#logo-outer\)"/);
   assert.equal(Buffer.from(svg.match(/data:image\/webp;base64,([^" ]+)/)[1],'base64').compare(bitmap),0);
 });
-function boot(saved,failSave=false){
+function boot(saved,failSave=false,env={}){
   class Element{constructor(){this.children=[];this.textContent='';this.hidden=false;this.dataset={};this.attributes={};this.listeners={};this.style={setProperty(){}};this.classList={toggle(){}};}append(...els){for(const e of els){e.parent=this;this.children.push(e);}}replaceChildren(...els){this.children=[];this.append(...els);}remove(){if(this.parent)this.parent.children=this.parent.children.filter(e=>e!==this);}setAttribute(k,v){this.attributes[k]=v;}addEventListener(name,fn){this.listeners[name]=fn;}showModal(){this.open=true;}close(){this.open=false;}}
   const nodes=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Element()]));
-  let stored=saved;const context=vm.createContext({window:{Timetable:M},document:{getElementById:id=>{assert.ok(nodes[id],`missing #${id}`);return nodes[id];},createElement:()=>new Element(),querySelectorAll:()=>[]},localStorage:{getItem:()=>stored?JSON.stringify(stored):null,setItem:(_,v)=>{if(failSave)throw Error('storage blocked');stored=JSON.parse(v);}},navigator:{},location:{protocol:'file:'}});
+  let stored=saved;const context=vm.createContext({window:{Timetable:M,confirm:()=>true,...env.window},document:{getElementById:id=>{assert.ok(nodes[id],`missing #${id}`);return nodes[id];},createElement:()=>new Element(),querySelectorAll:()=>[]},localStorage:{getItem:()=>stored?JSON.stringify(stored):null,setItem:(_,v)=>{if(failSave)throw Error('storage blocked');stored=JSON.parse(v);}},navigator:env.navigator||{},location:{protocol:env.protocol||'file:'},setTimeout,clearTimeout});
   vm.runInContext(script,context);return {nodes,context,getSaved:()=>stored};
 }
 test('restored timetable opens directly without personal header or success banner',()=>{
   const {nodes}=boot({mode:'imported',data:{...M.demo(),source:'pdf',student:{name:'测试学生',term:'测试学期'},schoolId:'synu'}});
   assert.ok(nodes['week-days'].children.length>0);assert.equal(nodes.status.textContent,'');assert.ok(nodes['empty-state'].hidden);assert.equal(nodes.schedule.hidden,false);assert.ok(!nodes.term&&!nodes.school&&!nodes['notice-text']);assert.match(html,/<header[^>]*>[\s\S]*?id="import"[\s\S]*?<\/header>/);
+});
+function mockIndexedDB(initial=null){
+  let current=initial;const copy=v=>v==null?v:JSON.parse(JSON.stringify(v));
+  const db={close(){},transaction(){const tx={objectStore(){return {get(){const req={};setImmediate(()=>{req.result=copy(current);req.onsuccess?.();setImmediate(()=>tx.oncomplete?.());});return req;},put(value){current=copy(value);}};}};return tx;}};
+  return {api:{open(){const req={result:db};setImmediate(()=>req.onsuccess?.());return req;}},get:()=>copy(current)};
+}
+async function finishStorage(context){await vm.runInContext('startupRecovery',context);await vm.runInContext('mirrorQueue',context);}
+test('cache clearing is isolated, IndexedDB restores missing localStorage, and an explicit clear cannot resurrect old courses',async()=>{
+  const mirror=mockIndexedDB();const deleted=[];const caches={keys:async()=>['better-timetable-web-0.0.1-beta-fit6','unrelated-cache'],delete:async k=>{deleted.push(k);return true;}};
+  const saved={mode:'imported',data:M.demo(),timeDefaultsVersion:1,revision:10},env={protocol:'https:',window:{indexedDB:mirror.api,caches}};
+  const first=boot(saved,false,env);await finishStorage(first.context);assert.equal(mirror.get().data.courses.length,saved.data.courses.length);assert.match(first.nodes['storage-state'].textContent,/双重/);
+  await first.nodes['clear-cache'].onclick();assert.deepEqual(deleted,['better-timetable-web-0.0.1-beta-fit6']);assert.equal(first.getSaved().data.courses.length,saved.data.courses.length);assert.equal(mirror.get().data.courses.length,saved.data.courses.length);
+  const restored=boot(null,false,env);await finishStorage(restored.context);assert.equal(restored.nodes.schedule.hidden,false);assert.equal(restored.getSaved().data.courses.length,saved.data.courses.length);
+  restored.nodes.clear.onclick();await finishStorage(restored.context);assert.equal(mirror.get().mode,'empty');assert.equal(mirror.get().data.courses.length,0);
+  const stale=boot(saved,false,env);await finishStorage(stale.context);assert.equal(stale.nodes.schedule.hidden,true);assert.equal(stale.getSaved().mode,'empty');
+});
+test('IndexedDB can save when localStorage is blocked',async()=>{
+  const mirror=mockIndexedDB(),env={window:{indexedDB:mirror.api}};const first=boot(null,true,env);await finishStorage(first.context);
+  vm.runInContext("replace(M.demo(),'imported')",first.context);await finishStorage(first.context);assert.equal(first.nodes.status.textContent,'');assert.ok(mirror.get().data.courses.length>0);assert.match(first.nodes['storage-state'].textContent,/已保存在本机/);
+});
+test('iOS installation guide, standalone detection, and persistence request',async()=>{
+  const {nodes}=boot(null,false,{protocol:'https:',navigator:{userAgent:'iPhone',storage:{persist:async()=>true}}});assert.equal(nodes.install.hidden,false);nodes.install.onclick();assert.equal(nodes['install-dialog'].open,true);assert.equal(nodes['install-local'].hidden,true);
+  await nodes['protect-storage'].onclick();assert.equal(nodes['protect-storage'].hidden,true);
+  const installed=boot(null,false,{protocol:'https:',navigator:{userAgent:'iPhone',standalone:true}});assert.equal(installed.nodes.install.hidden,true);assert.equal(installed.nodes['install-about'].hidden,true);
+  const manifest=JSON.parse(fs.readFileSync(path.join(__dirname,'../manifest.webmanifest'),'utf8'));assert.equal(manifest.display,'standalone');assert.deepEqual(manifest.icons.map(i=>i.sizes),['192x192','512x512']);for(const n of [180,192,512]){const img=fs.readFileSync(path.join(__dirname,`../logo-${n}.png`));assert.equal(img.readUInt32BE(16),n);assert.equal(img.readUInt32BE(20),n);}assert.match(html,/rel="apple-touch-icon" sizes="180x180" href="logo-180.png"/);
 });
 test('settings categories, editable periods, saved times, and plain week label',()=>{
   const d=M.demo();const {nodes,context,getSaved}=boot({mode:'imported',data:d});

@@ -6,14 +6,52 @@ function defaultPeriod(index){const t=DEFAULT_TIMES[index-1];return {index,start
 function defaultPeriods(count=DEFAULT_TIMES.length){return Array.from({length:count},(_,i)=>defaultPeriod(i+1));}
 function blankData(){return M.normalize({schemaVersion:1,termStartDate:M.monday(M.today()),totalWeeks:20,dayCount:7,periods:defaultPeriods(),courses:[]});}
 let data=blankData(), mode='empty', week=1, persisted=false;
+let snapshot=null,revision=0,localRevision=-1,mirrorRevision=-1,dbPromise=null,mirrorQueue=Promise.resolve(),storageProtected=false,storageRequestTried=false;
+function hasMirror(){try{return !!window.indexedDB;}catch{return false;}}
+function snapshotRevision(s){return Number.isSafeInteger(s?.revision)&&s.revision>=0?s.revision:0;}
+function validatedSnapshot(s){if(!s||s.mode==='demo')return null;const d=M.normalize(s.data);return {...s,data:d,mode:s.mode==='empty'||!d.courses.length?'empty':'imported',revision:snapshotRevision(s)};}
+function applySnapshot(s){snapshot=s;revision=s.revision;data=s.data;mode=s.mode;week=M.currentWeek(data);}
+function writeLocal(s){try{localStorage.setItem(KEY,JSON.stringify(s));localRevision=s.revision;return true;}catch{return false;}}
+function updateStorageUI(){
+  const copies=Number(localRevision===revision)+Number(mirrorRevision===revision);
+  $('storage-state').textContent=!snapshot?'尚未保存课表':(copies===2?'已双重保存在本机':copies===1?'已保存在本机':'尚未成功保存')+(storageProtected?' · 持久存储已开启':storageRequestTried?' · 浏览器未授权持久存储':'');
+  $('protect-storage').hidden=!navigator.storage?.persist||storageProtected;
+}
+function openMirror(){
+  if(!hasMirror())return Promise.reject(new Error('IndexedDB unavailable'));
+  if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{
+    let settled=false;const fail=()=>{if(!settled){settled=true;clearTimeout(timer);reject(new Error('IndexedDB unavailable'));}};
+    const timer=setTimeout(fail,2500);let req;try{req=window.indexedDB.open('betterTimetable.web.data',1);}catch{fail();return;}
+    req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('snapshots'))req.result.createObjectStore('snapshots');};
+    req.onerror=fail;req.onblocked=fail;req.onsuccess=()=>{if(settled){req.result.close();return;}settled=true;clearTimeout(timer);req.result.onversionchange=()=>{req.result.close();dbPromise=null;};resolve(req.result);};
+  }).catch(err=>{dbPromise=null;throw err;});
+  return dbPromise;
+}
+async function readMirror(){const db=await openMirror();return new Promise((resolve,reject)=>{const tx=db.transaction('snapshots','readonly'),req=tx.objectStore('snapshots').get('current');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);tx.onabort=()=>reject(tx.error);});}
+async function writeMirror(s){const db=await openMirror();return new Promise((resolve,reject)=>{const tx=db.transaction('snapshots','readwrite'),store=tx.objectStore('snapshots'),req=store.get('current');let written=false;req.onsuccess=()=>{if(!req.result||snapshotRevision(req.result)<=s.revision){store.put(s,'current');written=true;}};tx.oncomplete=()=>resolve(written);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}
+function queueMirror(s){
+  if(!hasMirror())return;
+  mirrorQueue=mirrorQueue.catch(()=>{}).then(()=>writeMirror(s)).then(written=>{if(written){mirrorRevision=s.revision;if(revision===s.revision){persisted=true;if(localRevision!==revision&&$('status').textContent.startsWith('浏览器无法保存课表'))message('');}}updateStorageUI();},()=>updateStorageUI());
+}
+async function recoverMirror(){
+  if(!hasMirror())return;const before=revision;
+  try{const saved=validatedSnapshot(await readMirror());
+    if(saved){mirrorRevision=saved.revision;if(revision===before&&(!snapshot||saved.revision>revision)){applySnapshot(saved);persisted=true;writeLocal(saved);message('');clearMotion();render();}}
+    if(snapshot&&mirrorRevision!==revision)queueMirror(snapshot);
+  }catch{}finally{updateStorageUI();}
+}
+async function requestPersistence(force=false){
+  if(!navigator.storage?.persist||storageProtected||(!force&&storageRequestTried))return;
+  storageRequestTried=true;try{storageProtected=!!(await navigator.storage.persist());}catch{}updateStorageUI();
+}
 function load(){
   try{
     const saved=localStorage.getItem(KEY);
     if(saved){
-      const s=JSON.parse(saved);
-      if(s.mode!=='demo'){data=M.normalize(s.data);mode=s.mode==='empty'||!data.courses.length?'empty':'imported';}
-      persisted=true;
-      if(s.timeDefaultsVersion!==1&&s.mode!=='demo'&&(data.source==='pdf'||mode==='empty')){
+      const s=validatedSnapshot(JSON.parse(saved));
+      if(!s)return;
+      applySnapshot(s);localRevision=revision;persisted=true;
+      if(s.timeDefaultsVersion!==1&&(data.source==='pdf'||mode==='empty')){
         const periods=defaultPeriods(Math.max(DEFAULT_TIMES.length,rowCount())).map(p=>{const old=data.periods.find(t=>t.index===p.index);return old?.start&&old.end?old:p;});
         data=M.normalize({...data,periods});save();
       }
@@ -23,8 +61,10 @@ function load(){
 }
 function message(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error);}
 function save(){
-  try{localStorage.setItem(KEY,JSON.stringify({mode,data,timeDefaultsVersion:1}));persisted=true;return true;}
-  catch{persisted=false;message('浏览器无法保存课表，请导出备份，关闭页面后可能丢失。',true);return false;}
+  revision=Math.max(Date.now(),revision+1);snapshot={mode,data,timeDefaultsVersion:1,revision};
+  persisted=writeLocal(snapshot);queueMirror(snapshot);updateStorageUI();
+  if(!persisted)message('浏览器无法保存课表，请导出备份，关闭页面后可能丢失。',true);
+  return persisted;
 }
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 const colors=[
@@ -111,7 +151,7 @@ function setWeek(w,offset=0){
   const animate=width>0&&typeof g.animate==='function'&&!reducedMotion();
   if(animate)overlay=makeOverlay(old);
   week=next;render();
-  if(animate){playSlide(overlay,g,offset,-dir*width,dir*width+offset,0);$('week').animate?.([{transform:'translateX('+dir*10+'px)',opacity:.4},{transform:'translateX(0)',opacity:1}],{duration:200,easing:'ease-out'});}
+  if(animate)playSlide(overlay,g,offset,-dir*width,dir*width+offset,0);
 }
 function beginSwipe(e){
   if(e.isPrimary===false||e.button!==0||drag)return;
@@ -143,7 +183,7 @@ viewport.addEventListener('pointercancel',e=>endSwipe(e,true));
 viewport.addEventListener('lostpointercapture',e=>endSwipe(e,true));
 viewport.addEventListener('pointerleave',()=>{if(drag&&!drag.active)drag=null;});
 viewport.addEventListener('click',e=>{if(e.detail&&Date.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
-function replace(next,nextMode){clearMotion();data=next;mode=nextMode;week=M.currentWeek(data);const ok=save();if(ok)message('');render();return ok;}
+function replace(next,nextMode){clearMotion();data=next;mode=nextMode;week=M.currentWeek(data);const ok=save();if(ok)message('');render();if(nextMode==='imported')requestPersistence();return ok;}
 function confirmReplace(){return mode!=='imported'||window.confirm('当前课表将被替换，请确认已备份需要保留的课表。');}
 $('prev').onclick=()=>setWeek(week-1);$('next').onclick=()=>setWeek(week+1);$('today').onclick=()=>setWeek(M.currentWeek(data));
 let pendingPdf=null, selectedSchool='synu', importType='pdf', importing=false;
@@ -234,9 +274,20 @@ $('backup').onclick=()=>{
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=el('a');
   a.href=url;a.download='星启课表-'+M.today()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);
 };
+$('restore-backup').onclick=()=>{$('settings-dialog').close();pickFile('backup');};
+$('protect-storage').onclick=()=>requestPersistence(true);
+const canClearCache=location.protocol!=='file:'&&!!window.caches;
+$('clear-cache').hidden=!canClearCache;
+$('clear-cache').onclick=async()=>{const output=$('cache-result');output.hidden=false;try{const keys=await window.caches.keys();await Promise.all(keys.filter(k=>k.startsWith('better-timetable-web-')).map(k=>window.caches.delete(k)));output.textContent='网页缓存已清理，课表数据保留。';}catch{output.textContent='未能清理网页缓存，请重试。';}};
+function isIOS(){return /iPhone|iPad|iPod/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);}
+function isStandalone(){return navigator.standalone===true||window.matchMedia?.('(display-mode: standalone)').matches===true;}
+function updateInstall(){const standalone=isStandalone();$('install').hidden=standalone||!isIOS();$('install-about').hidden=standalone;$('install-local').hidden=location.protocol!=='file:';}
+function openInstall(){if($('settings-dialog').open)$('settings-dialog').close();$('install-dialog').showModal();}
+$('install').onclick=openInstall;$('install-about').onclick=openInstall;window.matchMedia?.('(display-mode: standalone)').addEventListener?.('change',updateInstall);updateInstall();
 $('clear').onclick=()=>{if(!window.confirm('确定清除当前课表？未备份的课程将无法恢复。'))return;$('settings-dialog').close();replace(blankData(),'empty');};
 $('extra').onclick=()=>$('extra-dialog').showModal();
 $('help').onclick=()=>{$('settings-dialog').close();$('help-dialog').showModal();};
 for(const b of document.querySelectorAll('.close'))b.onclick=()=>b.closest('dialog').close();
-load();render();
+load();render();updateStorageUI();const startupRecovery=recoverMirror();
+if(navigator.storage?.persisted)navigator.storage.persisted().then(granted=>{storageProtected=granted;updateStorageUI();}).catch(()=>{});
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
