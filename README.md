@@ -9,7 +9,7 @@
 面向 iPhone 和 iPad 用户的轻量在线课表工具。<br>
 在浏览器中导入、查看、保存课表，无需下载安装包，也无需注册账号。
 
-![Beta](https://img.shields.io/badge/Version-0.0.1_Beta-2C6BE4?style=flat-square)
+![Beta](https://img.shields.io/badge/Version-0.1.0_Beta-2C6BE4?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-iOS%20%7C%20Web-171717?style=flat-square)
 ![PWA](https://img.shields.io/badge/PWA-Local%20First-2C6BE4?style=flat-square)
 [![License](https://img.shields.io/badge/License-MITNC--1.0-64748B?style=flat-square)](LICENSE)
@@ -18,7 +18,7 @@
 
 </div>
 
-> **0.0.1 Beta · 当前处于早期开发与测试阶段。** 优先完善 iOS 设备上的课表导入、查看与本地保存体验，正式在线入口将在验证通过后公布。
+> **0.1.0 Beta · 当前处于测试阶段。** 优先完善 iOS 设备上的课表导入、查看、滑动翻周、本地保存和主屏幕安装体验，正式在线入口将在验证通过后公布。
 
 ## 为什么选择 Web 版？
 
