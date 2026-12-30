@@ -61,7 +61,7 @@
       if(t==='q')saved.push([...transform]);else if(t==='Q')transform=saved.pop()||[1,0,0,1,0,0];else if(t==='cm'&&stack.length>=6){const [a,b,c,d,e,f]=transform,[g,h,i,j,k,l]=nums(6);transform=[a*g+c*h,b*g+d*h,a*i+c*j,b*i+d*j,a*k+c*l+e,b*k+d*l+f];}
       else if(t==='BT'){inText=true;x=y=lx=ly=0;}else if(t==='ET')inText=false;else if(t==='Tf'){font=fonts.get(stack.at(-2)?.value)||null;size=Math.abs(+stack.at(-1))||12;}else if(t==='Tm'&&stack.length>=6){const n=nums(6);x=lx=n[4];y=ly=n[5];}else if(t==='Td'||t==='TD'){const [dx,dy]=nums(2);if(t==='TD')leading=-dy;move(dx,dy);}else if(t==='TL')leading=+stack.at(-1)||0;else if(t==='T*')move(0,-leading);
       else if(t==='Tj'||t==="'"||t==='"'){if(t!=='Tj')move(0,-leading);const val=stack.at(-1);if(val?.type==='text')render(decode(val.value,font));}else if(t==='TJ'){const a=stack.at(-1);if(Array.isArray(a)){let text='';for(const v of a)if(v?.type==='text')text+=decode(v.value,font);render(text);}}
-      else if(t==='re'&&stack.length>=4){const [rx,ry,w,h]=nums(4),[a,b,c,d,e,f]=transform;if(Math.abs(b)<0.01&&Math.abs(c)<0.01&&Math.abs(w*a)>2&&Math.abs(h*d)>2)rects.push({x:rx*a+e,w:w*a});}
+      else if(t==='re'&&stack.length>=4){const [rx,ry,w,h]=nums(4),[a,b,c,d,e,f]=transform;const corners=[[rx,ry],[rx+w,ry],[rx,ry+h],[rx+w,ry+h]].map(([u,v])=>[a*u+c*v+e,b*u+d*v+f]);const xs=corners.map(p=>p[0]),ys=corners.map(p=>p[1]),left=Math.min(...xs),bottom=Math.min(...ys),width=Math.max(...xs)-left,height=Math.max(...ys)-bottom;if(width>2&&height>2)rects.push({x:left,y:bottom,w:width,h:height});}
       stack=[];if(runs.length>60000)fail('PDF 文字数量超出支持范围。');
     }return {runs,rects};
   }
@@ -80,10 +80,17 @@
     function fontRefs(head){let d=/\/Font\s*<<([\s\S]*?)>>/.exec(head)?.[1];if(!d){const id=/\/Font\s+(\d+)\s+\d+\s+R/.exec(head);if(id)d=objs.get(+id[1])?.head;}return [...(d||'').matchAll(/\/([A-Za-z0-9_.-]+)\s+(\d+)\s+\d+\s+R/g)].map(m=>[m[1],+m[2]]);}
     const globalFonts=new Map();for(const o of objs.values())for(const [name,id] of fontRefs(o.head))if(!globalFonts.has(name))globalFonts.set(name,id);
     function resources(id){const fonts=new Map(globalFonts),chain=[],seen=new Set();while(id&&!seen.has(id)&&chain.length<20){seen.add(id);const h=objs.get(id)?.head||'';chain.unshift(h);id=Number(/\/Parent\s+(\d+)\s+\d+\s+R/.exec(h)?.[1]);}for(const h of chain){const res=/\/Resources\s+(\d+)\s+\d+\s+R/.exec(h);for(const [name,fid] of fontRefs(res?objs.get(+res[1])?.head||'':h))fonts.set(name,fid);}return fonts;}
-    const pages=[];for(const id of ordered){const h=objs.get(id).head,contents=/\/Contents\s*(\[[^\]]*\]|\d+\s+\d+\s+R)/.exec(h);if(!contents)continue;const fonts=new Map();for(const [name,fid] of resources(id))fonts.set(name,await getFont(fid));const parts=[];for(const cid of refs(contents[1]))parts.push(await stream(cid));const p=textRuns(parts.join('\n'),fonts);p.runs=mergeShort(p.runs);pages.push(p);}return pages;
+    const pages=[];for(const id of ordered){const h=objs.get(id).head,contents=/\/Contents\s*(\[[^\]]*\]|\d+\s+\d+\s+R)/.exec(h);if(!contents)continue;const fonts=new Map();for(const [name,fid] of resources(id))fonts.set(name,await getFont(fid));const parts=[];for(const cid of refs(contents[1]))parts.push(await stream(cid));pages.push(textRuns(parts.join('\n'),fonts));}return pages;
   }
-  function parsePages(pages){const all=pages.flatMap(p=>p.runs),headers=all.filter(r=>dayOf(r.text)>=0);if(!headers.length)fail('未找到星期表头。请使用两校教务系统导出的文字层 PDF，扫描件或其他版式暂不支持。');
-    const columns=new Map();for(const r of headers)if(!columns.has(dayOf(r.text)))columns.set(dayOf(r.text),r.x);const sorted=[...columns].sort((a,b)=>a[1]-b[1]);if(sorted.length<5||sorted.some(([d,x],i)=>i>0&&(d<=sorted[i-1][0]||x<=sorted[i-1][1])))fail('星期列不完整或版式无法识别。');
+  // Some campus exports store the entire landscape layout under a 90° PDF
+  // graphics transform. Orient the actual weekday axis, not the page width;
+  // continuation pages without a repeated header inherit its orientation.
+  const rotations=[(x,y)=>[x,y],(x,y)=>[y,-x],(x,y)=>[-x,-y],(x,y)=>[-y,x]];
+  function rotatePage(page,rotation){const f=rotations[rotation],runs=mergeShort(page.runs.map(r=>{const [x,y]=f(r.x,r.y);return {...r,x,y};})),rects=page.rects.map(r=>{const points=[[r.x,r.y||0],[r.x+r.w,r.y||0],[r.x,(r.y||0)+(r.h||0)],[r.x+r.w,(r.y||0)+(r.h||0)]].map(([x,y])=>f(x,y)),xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);return {x:Math.min(...xs),w:Math.max(...xs)-Math.min(...xs),y:Math.min(...ys),h:Math.max(...ys)-Math.min(...ys)};});return {runs,rects};}
+  function headerRow(runs){const candidates=runs.filter(r=>dayOf(r.text)>=0);let best=[];for(const anchor of candidates){const row=candidates.filter(r=>Math.abs(r.y-anchor.y)<=Math.max(4,anchor.size*.65)).sort((a,b)=>a.x-b.x);const unique=[];for(const r of row){const d=dayOf(r.text),prev=unique.at(-1);if(prev&&dayOf(prev.text)===d)continue;if(prev&&(d<=dayOf(prev.text)||r.x<=prev.x+1)){if(unique.length>best.length)best=[...unique];unique.length=0;}unique.push(r);}if(unique.length>best.length)best=unique;}return best;}
+  function orientPages(input){const choices=input.map(page=>rotations.map((_,i)=>{const p=rotatePage(page,i);return {rotation:i,page:p,header:headerRow(p.runs)};}).sort((a,b)=>b.header.length-a.header.length));const anchor=choices.map(c=>c[0]).sort((a,b)=>b.header.length-a.header.length)[0];if(!anchor?.header.length)fail('未找到星期表头。请使用两校教务系统导出的文字层 PDF，扫描件或其他版式暂不支持。');if(anchor.header.length<5)fail('星期列不完整或版式无法识别。');let inherited=anchor.rotation;const pages=choices.map(c=>{if(c[0].header.length>=5){inherited=c[0].rotation;return c[0].page;}return c.find(v=>v.rotation===inherited).page;});return {pages,header:anchor.header};}
+  function parsePages(input){const {pages,header}=orientPages(input),all=pages.flatMap(p=>p.runs);
+    const sorted=header.map(r=>[dayOf(r.text),r.x]);
     const edges=[...new Set(pages.flatMap(p=>p.rects.flatMap(r=>[r.x,r.x+r.w])).map(n=>Math.round(n*100)/100))].sort((a,b)=>a-b),spacing=(sorted.at(-1)[1]-sorted[0][1])/(sorted.length-1);if(spacing<=5)fail('星期列无法区分。');
     const bounds=sorted.map(([day,c],i)=>{const prev=sorted[i-1]?.[1]??c-spacing,next=sorted[i+1]?.[1]??c+spacing;const left=edges.filter(x=>x<c-1&&x>prev+1).at(-1)??(prev+c)/2,right=edges.find(x=>x>c+1&&x<next-1)??(c+next)/2;return {day,c,left,right};});
     if(!all.some(r=>/^\d{1,2}$/.test(r.text.trim())&&+r.text>=1&&+r.text<=24&&r.x<bounds[0].left&&r.x>=bounds[0].left-spacing*2))fail('未找到节次编号，请确认是原始教务课表 PDF。');
@@ -92,7 +99,20 @@
       const merged=[];for(const g of groups){const last=merged.at(-1),blob=g.map(r=>r.text).join('');if(last&&g[0].page===last.at(-1).page+1&&/^\s*[（(]\s*\d/.test(blob)&&!allMarks(last.map(r=>r.text).join('')).length&&last.map(r=>r.text).join('').length<=60)last.push(...g);else if(last&&g[0].page===last.at(-1).page+1&&allMarks(last.map(r=>r.text).join('')).length&&!allMarks(blob).length&&/^\s*[\u3400-\u9fff]{1,8}\s*[:：]/.test(blob)&&blob.split('/').every(t=>!t.trim()||/^[\u3400-\u9fff]{1,8}\s*[:：]/.test(t.trim())))last.push(...g);else merged.push(g);}
       for(const g of merged){const positions=g.map((r,i)=>allMarks(r.text).length?i:-1).filter(i=>i>=0),segments=[];let start=0;for(const pos of positions.slice(1)){const onLine=/^\s*[（(]/.test(g[pos].text);const boundary=Math.max(start+1,onLine?pos-1:pos);segments.push(g.slice(start,boundary));start=boundary;}segments.push(g.slice(start));for(const segment of segments){const blob=segment.map(r=>r.text).join('');const markers=allMarks(blob);if(!markers.length)continue;const c=parseCard(blob,day);if(c)courses.push(c);else unread++;if(markers.length>1)unread+=markers.length-1;}}
     }
-    if(!courses.length)fail('未识别到有效课程。请确认课表有文字层、节次和周次信息。');if(unread)warnings.push('有 '+unread+' 个课程片段未能完整识别，请逐项核对原 PDF。');
+    // Other courses are printed outside the weekday grid, often on a final
+    // continuation page. Keep them without inventing a weekday or period.
+    // The campus PDF may concatenate the course and teacher with no separator.
+    // Only separate an explicit teacher label or a teacher name already known
+    // from a scheduled course; otherwise retain the exact combined label.
+    let extrasUnread=0,combined=0;
+    const knownTeachers=[...new Set(courses.map(c=>c.teacher).filter(Boolean))].sort((a,b)=>b.length-a.length);
+    for(const r of all){const match=/其他课程\s*[:：]\s*(.*)/.exec(r.text);if(!match)continue;
+      for(const item of match[1].split(/[;；]/)){const raw=item.trim();if(!raw)continue;const m=/^(.+?)\s*[（(]\s*共\s*\d+\s*周\s*[)）]\s*[/／]\s*(.+)$/.exec(raw);if(!m){extrasUnread++;continue;}
+        const weekInfo=parseWeeks(m[2]);if(!weekInfo.weeks.length){extrasUnread++;continue;}let name=m[1].trim(),teacher='';const explicit=/^(.+?)\s*(?:任课教师|教师|老师)\s*[:：]\s*(.+)$/.exec(name);if(explicit){name=explicit[1].trim();teacher=explicit[2].trim();}else{const known=knownTeachers.find(t=>name.endsWith(t)&&name.length>t.length);if(known){teacher=known;name=name.slice(0,-known.length).trim();}else{combined++;}}
+        if(!name||name.length>100){extrasUnread++;continue;}courses.push({name,teacher,day:0,periodFrom:0,periodTo:0,...weekInfo});
+      }
+    }
+    if(!courses.length)fail('未识别到有效课程。请确认课表有文字层、节次和周次信息。');if(unread)warnings.push('有 '+unread+' 个课程片段未能完整识别，请逐项核对原 PDF。');if(extrasUnread)warnings.push('有 '+extrasUnread+' 条其他课程未能完整识别。');if(combined)warnings.push('有 '+combined+' 条无固定节次课程的课程名与教师在原 PDF 中连写，暂保留原文，请核对。');
     const unique=[...new Map(courses.map(c=>[JSON.stringify([c.name,c.day,c.periodFrom,c.periodTo,c.weeks,c.teacher||'',c.room||'',c.campus||'']),c])).values()].sort((a,b)=>a.day-b.day||a.periodFrom-b.periodFrom||a.name.localeCompare(b.name,'zh-CN'));
     const student={term:'',name:'',studentId:''};for(const r of all){student.term||=r.text.match(/\d{4}\s*[-－]\s*\d{4}\s*学年\s*第?\s*\d\s*学期/)?.[0]?.replace(/\s/g,'')||'';student.studentId||=r.text.match(/学号\s*[:：]\s*([\w-]+)/)?.[1]||'';student.name||=r.text.match(/^([\u3400-\u9fff]{2,4})\s*课表$/)?.[1]||'';}
     const maxWeek=Math.max(...unique.flatMap(c=>c.weeks));return {courses:unique,student,maxWeek,dayCount:Math.max(5,...sorted.map(([day])=>day+1)),pages:pages.length,warnings};

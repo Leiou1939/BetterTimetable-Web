@@ -102,7 +102,7 @@ function previewPdf(result,school){
   $('pdf-warnings').textContent=result.warnings.join(' ');$('pdf-warnings').hidden=!result.warnings.length;
   const list=$('pdf-list');list.replaceChildren();
   for(const c of result.courses){
-    const row=el('div','pdf-course');row.append(el('strong','',c.name),el('span','', ['周一','周二','周三','周四','周五','周六','周日'][c.day]+' · 第 '+c.periodFrom+'–'+c.periodTo+' 节 · '+c.weekSpec));
+    const row=el('div','pdf-course');row.append(el('strong','',c.name),el('span','', (M.isExtra(c)?'无固定节次':['周一','周二','周三','周四','周五','周六','周日'][c.day]+' · 第 '+c.periodFrom+'–'+c.periodTo+' 节')+' · '+c.weekSpec));
     const extra=[c.teacher,(c.campus||'')+(c.room||'')].filter(Boolean).join(' · ');if(extra)row.append(el('small','',extra));list.append(row);
   }
   $('pdf-start').value='';$('pdf-total').min=String(result.maxWeek);$('pdf-total').value=String(Math.max(20,result.maxWeek));$('pdf-use-default').checked=false;
