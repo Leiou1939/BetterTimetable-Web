@@ -27,6 +27,7 @@ const colors=[
 ];
 function color(c){let h=0;for(const x of c.name)h=(Math.imul(h,31)+x.codePointAt(0))|0;return colors[(h>>>0)%colors.length];}
 function compactDate(s){return Number(s.slice(5,7))+'/'+Number(s.slice(8));}
+function rowCount(){return Math.max(1,...data.periods.map(p=>p.index),...data.courses.filter(c=>!M.isExtra(c)).map(c=>c.periodTo));}
 function courseCard(c,lane,count,rows){
   const b=el('button','course');b.type='button';
   const [fill,ink,accent]=color(c);
@@ -47,13 +48,11 @@ function render(){
   $('empty-state').hidden=!empty;$('schedule').hidden=empty;$('import').hidden=empty;
   $('backup').disabled=empty;$('clear').disabled=empty;
   if(empty){$('grid').replaceChildren();return;}
-  const select=$('week');select.replaceChildren();
-  for(let i=1;i<=data.totalWeeks;i++){const opt=el('option','', '第 '+i+' 周');opt.value=i;select.append(opt);}
-  select.value=String(week);$('prev').disabled=week<=1;$('next').disabled=week>=data.totalWeeks;
+  $('week').textContent='第 '+week+' 周';$('prev').disabled=week<=1;$('next').disabled=week>=data.totalWeeks;
   const start=M.dateAt(data.termStartDate,(week-1)*7);
   $('range').textContent=compactDate(start)+' – '+compactDate(M.dateAt(start,6));
   const active=M.coursesFor(data,week), fixed=active.filter(c=>!M.isExtra(c));
-  const rows=Math.max(1,...data.periods.map(p=>p.index),...data.courses.filter(c=>!M.isExtra(c)).map(c=>c.periodTo));
+  const rows=rowCount();
   $('empty-week').hidden=active.length>0;
   const g=$('grid');g.style.setProperty('--days',data.dayCount);g.style.setProperty('--rows',rows);g.replaceChildren();
   g.append(el('div','corner','节次'));
@@ -63,7 +62,7 @@ function render(){
     const head=el('div','day-head'+(current?' current':''));head.append(el('strong','',days[d]),el('span','',compactDate(date)));g.append(head);
   }
   const periods=el('div','periods');
-  for(let i=1;i<=rows;i++){const p=data.periods.find(p=>p.index===i),cell=el('div','period');cell.append(el('b','',i));if(p?.start)cell.append(el('small','',p.start),el('small','',p.end));periods.append(cell);}
+  for(let i=1;i<=rows;i++){const p=data.periods.find(p=>p.index===i),cell=el('div','period');cell.append(el('b','',i),el('small','',p?.start||'--:--'),el('small','',p?.end||'--:--'));periods.append(cell);}
   g.append(periods);
   for(let d=0;d<data.dayCount;d++){
     const col=el('div','day-column'+(M.dateAt(start,d)===M.today()?' current':''));
@@ -76,8 +75,8 @@ function render(){
 function showCourse(c){
   const body=$('detail-body');body.replaceChildren(el('h2','',c.name));const [fill,ink,accent]=color(c);
   const heading=body.firstChild;heading.style.color=ink;heading.style.borderLeft='4px solid '+accent;heading.style.paddingLeft='12px';
-  const startTime=c.startTime||data.periods.find(p=>p.index===c.periodFrom)?.start;
-  const endTime=c.endTime||data.periods.find(p=>p.index===c.periodTo)?.end;
+  const startTime=data.periods.find(p=>p.index===c.periodFrom)?.start||c.startTime;
+  const endTime=data.periods.find(p=>p.index===c.periodTo)?.end||c.endTime;
   const day=['周一','周二','周三','周四','周五','周六','周日'][c.day];
   const rows=[['教师',c.teacher],['地点',c.campus+c.room],['节次',M.isExtra(c)?'无固定节次':day+' · 第 '+c.periodFrom+(c.periodFrom===c.periodTo?'':'–'+c.periodTo)+' 节'],['时间',startTime&&endTime&&!M.isExtra(c)?startTime+' – '+endTime:''],['周次',c.weeks.join('、')+' 周'],['性质',c.kind],['学分',c.credits],['教学班',c.className],['备注',c.isMakeup?'补课':'']];
   for(const [label,value] of rows){if(!value)continue;const r=el('div','detail-row');r.append(el('span','',label),el('span','',value));body.append(r);}
@@ -86,7 +85,7 @@ function showCourse(c){
 function setWeek(w){week=Math.min(data.totalWeeks,Math.max(1,w));render();}
 function replace(next,nextMode){data=next;mode=nextMode;week=M.currentWeek(data);const ok=save();if(ok)message('');render();return ok;}
 function confirmReplace(){return mode!=='imported'||window.confirm('当前课表将被替换，请确认已备份需要保留的课表。');}
-$('prev').onclick=()=>setWeek(week-1);$('next').onclick=()=>setWeek(week+1);$('today').onclick=()=>setWeek(M.currentWeek(data));$('week').onchange=e=>setWeek(Number(e.target.value));
+$('prev').onclick=()=>setWeek(week-1);$('next').onclick=()=>setWeek(week+1);$('today').onclick=()=>setWeek(M.currentWeek(data));
 let pendingPdf=null, selectedSchool='synu', importType='pdf', importing=false;
 $('import').onclick=()=>$('import-choice').showModal();
 $('empty-import').onclick=$('import').onclick;
@@ -129,14 +128,36 @@ $('pdf-form').onsubmit=e=>{
     const p=pendingPdf;
     if(total<p.maxWeek)throw new Error('学期总周数不能小于课程的最晚周次。');
     const maxPeriod=Math.max(10,...p.courses.map(c=>c.periodTo));
-    const periods=Array.from({length:maxPeriod},(_,i)=>({index:i+1,start:'',end:''}));
+    const keepTimes=mode==='empty'||data.schoolId===p.schoolId;
+    const periods=Array.from({length:maxPeriod},(_,i)=>(keepTimes&&data.periods.find(t=>t.index===i+1))||{index:i+1,start:'',end:''});
     const next=M.normalize({schemaVersion:1,source:'pdf',student:p.student,schoolId:p.schoolId,termStartDate:start,totalWeeks:total,dayCount:p.dayCount,periods,courses:p.courses});
     if(!confirmReplace())return;
     $('pdf-preview').close();pendingPdf=null;replace(next,'imported');
   }catch(err){$('pdf-error').textContent=err.message;$('pdf-error').hidden=false;}
 };
 $('pdf-preview').addEventListener('close',()=>{pendingPdf=null;});
-$('settings').onclick=()=>{$('start').value=data.termStartDate;$('total').value=data.totalWeeks;$('settings-dialog').showModal();};
+const settingTabs=['schedule','periods','data','about'];
+let periodInputs=[];
+function buildPeriodEditor(){
+  const editor=$('period-editor');editor.replaceChildren();periodInputs=[];
+  for(let i=1;i<=rowCount();i++){
+    const p=data.periods.find(t=>t.index===i),r=el('div','period-edit-row'),start=el('input'),end=el('input');
+    start.type=end.type='time';start.value=p?.start||'';end.value=p?.end||'';
+    start.setAttribute('aria-label','第 '+i+' 节上课时间');end.setAttribute('aria-label','第 '+i+' 节下课时间');
+    r.append(el('span','','第 '+i+' 节'),start,end);editor.append(r);periodInputs.push({index:i,start,end});
+  }
+  $('period-error').hidden=true;
+}
+function settingsTab(name){for(const tab of settingTabs){$('tab-'+tab).setAttribute('aria-pressed',String(name===tab));$('panel-'+tab).hidden=name!==tab;}}
+for(const tab of settingTabs)$('tab-'+tab).onclick=()=>settingsTab(tab);
+$('settings').onclick=()=>{$('start').value=data.termStartDate;$('total').value=data.totalWeeks;buildPeriodEditor();settingsTab('schedule');$('settings-dialog').showModal();};
+$('period-form').onsubmit=e=>{
+  e.preventDefault();
+  try{
+    const periods=periodInputs.map(p=>({index:p.index,start:p.start.value,end:p.end.value}));
+    const next=M.normalize({...data,periods});data=next;const ok=save();if(ok)message('');render();$('settings-dialog').close();
+  }catch(err){$('period-error').textContent=err.message;$('period-error').hidden=false;}
+};
 $('settings-form').onsubmit=e=>{
   e.preventDefault();const proposed=$('start').value,total=Number($('total').value);
   try{

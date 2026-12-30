@@ -28,7 +28,7 @@
     </section>
     <section id="schedule" class="schedule-card" aria-label="周课表" hidden>
       <div class="schedule-head">
-        <div class="week-control"><button class="icon-btn" id="prev" aria-label="上一周">‹</button><div><label class="sr-only" for="week">周次</label><select id="week"></select><p id="range"></p></div><button class="icon-btn" id="next" aria-label="下一周">›</button></div>
+        <div class="week-control"><button class="icon-btn" id="prev" aria-label="上一周">‹</button><div><strong id="week" aria-live="polite"></strong><p id="range"></p></div><button class="icon-btn" id="next" aria-label="下一周">›</button></div>
         <div class="right-controls"><button id="today" class="secondary">本周</button><button id="extra" class="secondary" type="button" hidden>其他课程</button></div>
       </div>
       <div class="grid-scroll" tabindex="0" aria-label="完整周课表"><div id="grid"></div></div>
@@ -54,16 +54,28 @@
     </form>
   </dialog>
   <dialog id="settings-dialog"><div class="dialog-top"><h2>课表设置</h2><button class="icon-btn close" aria-label="关闭">×</button></div>
-    <form id="settings-form">
+    <nav class="settings-tabs" aria-label="设置分类">
+      <button id="tab-schedule" type="button" aria-pressed="true">课表</button><button id="tab-periods" type="button" aria-pressed="false">作息</button><button id="tab-data" type="button" aria-pressed="false">数据</button><button id="tab-about" type="button" aria-pressed="false">关于</button>
+    </nav>
+    <div id="panel-schedule" class="settings-panel"><form id="settings-form">
       <label class="field">开学第一周的星期一<input type="date" id="start" required></label>
       <label class="field">学期总周数<input type="number" min="1" max="30" id="total" required></label>
       <button class="primary full" type="submit">保存设置</button>
-    </form>
-    <div class="divider"></div>
-    <button class="secondary full" id="backup">导出 JSON 备份</button>
-    <button class="danger full" id="clear">清除本地课表</button>
-    <button class="secondary full" id="help">使用帮助</button>
-    <p class="muted">清除浏览器数据、无痕模式或更换设备可能导致课表丢失，请定期备份。</p>
+    </form></div>
+    <div id="panel-periods" class="settings-panel" hidden><form id="period-form">
+      <div class="period-edit-heading"><span>节次</span><span>上课时间</span><span>下课时间</span></div>
+      <div id="period-editor" class="period-editor"></div>
+      <p id="period-error" role="alert" class="pdf-warning" hidden></p>
+      <button class="primary full" type="submit">保存作息</button>
+    </form></div>
+    <div id="panel-data" class="settings-panel" hidden>
+      <button class="secondary full" id="backup">导出 JSON 备份</button>
+      <button class="danger full" id="clear">清除本地课表</button>
+    </div>
+    <div id="panel-about" class="settings-panel" hidden>
+      <div class="settings-brand"><img src="logo-display.svg" alt=""><strong>星启课表 Web</strong></div>
+      <button class="secondary full" id="help">使用帮助</button>
+    </div>
   </dialog>
   <dialog id="help-dialog"><div class="dialog-top"><h2>使用帮助</h2><button class="icon-btn close" aria-label="关闭">×</button></div>
     <h3>直接导入 PDF</h3><p>在沈阳师范大学或沈阳航空航天大学教务系统导出文字层 PDF，保存到本机文件，选择对应高校和 PDF 文件，核对识别结果后确认开学日期及总周数。</p>

@@ -7,14 +7,28 @@ const M=require('../model');
 const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
 const script=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
 function boot(saved,failSave=false){
-  class Element{constructor(){this.children=[];this.textContent='';this.hidden=false;this.dataset={};this.style={setProperty(){}};this.classList={toggle(){}};}append(...els){this.children.push(...els);}replaceChildren(...els){this.children=els;}setAttribute(){}addEventListener(){}showModal(){this.open=true;}close(){this.open=false;}}
+  class Element{constructor(){this.children=[];this.textContent='';this.hidden=false;this.dataset={};this.attributes={};this.style={setProperty(){}};this.classList={toggle(){}};}append(...els){this.children.push(...els);}replaceChildren(...els){this.children=els;}setAttribute(k,v){this.attributes[k]=v;}addEventListener(){}showModal(){this.open=true;}close(){this.open=false;}}
   const nodes=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Element()]));
-  const context=vm.createContext({window:{Timetable:M},document:{getElementById:id=>{assert.ok(nodes[id],`missing #${id}`);return nodes[id];},createElement:()=>new Element(),querySelectorAll:()=>[]},localStorage:{getItem:()=>saved?JSON.stringify(saved):null,setItem:()=>{if(failSave)throw Error('storage blocked');}},navigator:{},location:{protocol:'file:'}});
-  vm.runInContext(script,context);return {nodes,context};
+  let stored=saved;const context=vm.createContext({window:{Timetable:M},document:{getElementById:id=>{assert.ok(nodes[id],`missing #${id}`);return nodes[id];},createElement:()=>new Element(),querySelectorAll:()=>[]},localStorage:{getItem:()=>stored?JSON.stringify(stored):null,setItem:(_,v)=>{if(failSave)throw Error('storage blocked');stored=JSON.parse(v);}},navigator:{},location:{protocol:'file:'}});
+  vm.runInContext(script,context);return {nodes,context,getSaved:()=>stored};
 }
 test('restored timetable opens directly without personal header or success banner',()=>{
   const {nodes}=boot({mode:'imported',data:{...M.demo(),source:'pdf',student:{name:'测试学生',term:'测试学期'},schoolId:'synu'}});
   assert.ok(nodes.grid.children.length>0);assert.equal(nodes.status.textContent,'');assert.ok(nodes['empty-state'].hidden);assert.equal(nodes.schedule.hidden,false);assert.ok(!nodes.term&&!nodes.school&&!nodes['notice-text']);assert.match(html,/<header[^>]*>[\s\S]*?id="import"[\s\S]*?<\/header>/);
+});
+test('settings categories, editable periods, saved times, and plain week label',()=>{
+  const d=M.demo();const {nodes,context,getSaved}=boot({mode:'imported',data:d});
+  assert.match(nodes.week.textContent,/第 1 周/);assert.doesNotMatch(html,/<select id="week"|清除浏览器数据、无痕模式或更换设备可能导致课表丢失/);
+  nodes.next.onclick();assert.equal(nodes.week.textContent,'第 2 周');
+  nodes.settings.onclick();assert.equal(nodes['panel-schedule'].hidden,false);nodes['tab-periods'].onclick();assert.equal(nodes['panel-schedule'].hidden,true);assert.equal(nodes['panel-periods'].hidden,false);assert.equal(nodes['tab-periods'].attributes['aria-pressed'],'true');
+  const inputs=nodes['period-editor'].children[0].children;inputs[1].value='08:30';inputs[2].value='08:20';nodes['period-form'].onsubmit({preventDefault(){}});assert.equal(nodes['period-error'].hidden,false);assert.equal(getSaved().data.periods[0].start,d.periods[0].start);
+  inputs[2].value='09:10';nodes['period-form'].onsubmit({preventDefault(){}});assert.equal(getSaved().data.periods[0].start,'08:30');assert.equal(getSaved().data.periods[0].end,'09:10');assert.equal(nodes.week.textContent,'第 2 周');
+  const periods=nodes.grid.children[1+d.dayCount];assert.equal(periods.children[0].children[1].textContent,'08:30');assert.equal(periods.children[0].children[2].textContent,'09:10');
+  const restored=boot(getSaved());assert.equal(restored.nodes.grid.children[1+d.dayCount].children[0].children[1].textContent,'08:30');
+});
+test('manual times entered before importing PDF survive import',()=>{
+  const {nodes,context}=boot(null);nodes.settings.onclick();const row=nodes['period-editor'].children[0].children;row[1].value='08:15';row[2].value='09:00';nodes['period-form'].onsubmit({preventDefault(){}});
+  const d=M.demo();context.sample={student:{},dayCount:5,maxWeek:20,courses:d.courses,pages:1,warnings:[]};vm.runInContext("previewPdf(sample,'synu')",context);nodes['pdf-start'].value=d.termStartDate;nodes['pdf-form'].onsubmit({preventDefault(){}});assert.equal(vm.runInContext('data.periods[0].start',context),'08:15');
 });
 test('successful replacement clears status, unsuccessful storage still warns',()=>{
   let {nodes,context}=boot(null);assert.equal(nodes.schedule.hidden,true);vm.runInContext("message('处理中');replace(M.demo(),'imported')",context);assert.equal(nodes.status.textContent,'');assert.equal(nodes.schedule.hidden,false);assert.ok(nodes['empty-state'].hidden);
