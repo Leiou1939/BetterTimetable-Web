@@ -96,6 +96,8 @@ install -m 644 sw.js "$app/.sw.js.preview-auth"
 mv "$app/.sw.js.preview-auth" "$app/sw.js"
 nginx -t
 systemctl reload nginx
+# The reload signal is asynchronous; let the new workers accept requests.
+sleep 3
 base=https://te5t.bettertimetable.top
 curl_local=(curl -sS --resolve te5t.bettertimetable.top:443:127.0.0.1)
 [[ $("${curl_local[@]}" -o /dev/null -w '%{http_code}' "$base/ios/app/") == 302 ]]
@@ -103,3 +105,4 @@ curl_local=(curl -sS --resolve te5t.bettertimetable.top:443:127.0.0.1)
 [[ $("${curl_local[@]}" -o /dev/null -w '%{http_code}' "$base/__bt_session_check") == 404 ]]
 trap - ERR
 echo "PREVIEW_AUTH_DEPLOYED; backup: $backup"
+
