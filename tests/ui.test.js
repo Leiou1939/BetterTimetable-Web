@@ -6,6 +6,14 @@ const vm=require('node:vm');
 const M=require('../model');
 const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
 const script=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
+test('browser favicon and Web header use the transparent original logo',()=>{
+  assert.match(html,/<link rel="icon" type="image\/svg\+xml" sizes="any" href="logo-display\.svg">/);
+  assert.match(html,/<div class="brand"><img src="logo-display\.svg"/);
+  const svg=fs.readFileSync(path.join(__dirname,'../logo-display.svg'),'utf8');
+  const bitmap=fs.readFileSync(path.join(__dirname,'../logo.webp'));
+  assert.match(svg,/<clipPath id="logo-outer">/);assert.match(svg,/<image[^>]+clip-path="url\(#logo-outer\)"/);
+  assert.equal(Buffer.from(svg.match(/data:image\/webp;base64,([^" ]+)/)[1],'base64').compare(bitmap),0);
+});
 function boot(saved,failSave=false){
   class Element{constructor(){this.children=[];this.textContent='';this.hidden=false;this.dataset={};this.attributes={};this.style={setProperty(){}};this.classList={toggle(){}};}append(...els){this.children.push(...els);}replaceChildren(...els){this.children=els;}setAttribute(k,v){this.attributes[k]=v;}addEventListener(){}showModal(){this.open=true;}close(){this.open=false;}}
   const nodes=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Element()]));
