@@ -17,16 +17,11 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><img src="logo-display.svg" alt=""><div><strong>星启课表</strong><small>BetterTimetable Web</small></div></div>
-    <div class="top-actions"><span class="version">0.0.1 Beta</span><button id="settings" class="icon-btn" aria-label="设置" title="设置">⚙</button></div>
+    <div class="brand"><img src="logo-display.svg" alt=""><strong>星启课表</strong></div>
+    <div class="top-actions"><button class="primary" id="import">导入课表</button><button id="settings" class="icon-btn" aria-label="设置" title="设置">⚙</button></div>
   </header>
   <main>
-    <section class="intro">
-      <div><p class="eyebrow" id="term">我的课表</p><h1>课程安排</h1><p class="sub" id="school"></p></div>
-      <button class="primary" id="import">＋ 导入课表</button>
-      <input type="file" id="file" accept=".pdf,.json,.ics,application/pdf,application/json,text/calendar" hidden>
-    </section>
-    <div class="notice" id="notice"><span class="notice-dot"></span><span id="notice-text"></span></div>
+    <input type="file" id="file" accept=".pdf,.json,.ics,application/pdf,application/json,text/calendar" hidden>
     <div id="status" role="status" aria-live="polite"></div>
     <section class="schedule-card" aria-label="周课表">
       <div class="schedule-head">

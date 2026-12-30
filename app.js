@@ -43,9 +43,6 @@ function courseCard(c,lane,count){
   b.addEventListener('click',()=>showCourse(c));return b;
 }
 function render(){
-  $('term').textContent=data.student.term||'我的课表';
-  $('school').textContent=(M.schools[data.schoolId]||'')+(data.student.name?(M.schools[data.schoolId]?' · ':'')+data.student.name:'')||'本地课表';
-  $('notice-text').textContent=mode==='demo'?'当前为示例课表。选择高校并直接导入教务 PDF 即可开始。':mode==='empty'?'尚未导入课表，请选择教务 PDF 或备份文件。':(data.source==='ics'?'ICS 仅包含文件中的课程事件。':data.source==='pdf'?'PDF 课表已导入，请核对原表。':'')+(persisted?'已保存在本地，下次打开仍可查看。':'当前课表尚未保存，请导出备份。');
   const select=$('week');select.replaceChildren();
   for(let i=1;i<=data.totalWeeks;i++){const opt=el('option','', '第 '+i+' 周');opt.value=i;select.append(opt);}
   select.value=String(week);$('prev').disabled=week<=1;$('next').disabled=week>=data.totalWeeks;
@@ -53,7 +50,8 @@ function render(){
   $('range').textContent=compactDate(start)+' – '+compactDate(M.dateAt(start,6));
   const active=M.coursesFor(data,week), fixed=active.filter(c=>!M.isExtra(c));
   const rows=Math.max(1,...data.periods.map(p=>p.index),...data.courses.filter(c=>!M.isExtra(c)).map(c=>c.periodTo));
-  $('count').textContent=active.length+' 门课';$('empty-week').hidden=active.length>0;
+  $('count').textContent=mode==='demo'?'示例课表':'';$('count').hidden=mode!=='demo';$('empty-week').hidden=active.length>0;
+  $('empty-week').textContent=mode==='empty'?'尚未导入课表，请点击顶部「导入课表」。':'本周没有课程，请切换至其他周次查看。';
   const g=$('grid');g.style.setProperty('--days',data.dayCount);g.style.setProperty('--rows',rows);g.replaceChildren();
   g.append(el('div','corner','节次'));
   const days=['周一','周二','周三','周四','周五','周六','周日'];
@@ -83,7 +81,7 @@ function showCourse(c){
   $('detail').querySelector('.primary').style.background=accent;$('detail').showModal();
 }
 function setWeek(w){week=Math.min(data.totalWeeks,Math.max(1,w));render();}
-function replace(next,nextMode){data=next;mode=nextMode;week=M.currentWeek(data);const ok=save();render();return ok;}
+function replace(next,nextMode){data=next;mode=nextMode;week=M.currentWeek(data);const ok=save();if(ok)message('');render();return ok;}
 function confirmReplace(){return mode!=='imported'||window.confirm('当前课表将被替换，请确认已备份需要保留的课表。');}
 $('prev').onclick=()=>setWeek(week-1);$('next').onclick=()=>setWeek(week+1);$('today').onclick=()=>setWeek(M.currentWeek(data));$('week').onchange=e=>setWeek(Number(e.target.value));
 let pendingPdf=null, selectedSchool='synu', importType='pdf', importing=false;
@@ -115,7 +113,7 @@ $('file').addEventListener('change',async e=>{
   importing=true;$('import').disabled=true;
   try{
     if(isPdf){message('正在本地解析 PDF，请稍候…');const result=await window.TimetablePDF.parse(await f.arrayBuffer());message('');previewPdf(result,selectedSchool);}
-    else {const next=M.parse(await f.text());if(!confirmReplace())return;if(replace(next,'imported'))message('成功导入 '+next.courses.length+' 条课程安排。');}
+    else {const next=M.parse(await f.text());if(!confirmReplace())return;replace(next,'imported');}
   }catch(err){message('导入失败：'+err.message+' 原有课表未修改。',true);}
   finally{importing=false;$('import').disabled=false;}
 });
@@ -130,7 +128,7 @@ $('pdf-form').onsubmit=e=>{
     const periods=$('pdf-use-default').checked?undefined:Array.from({length:maxPeriod},(_,i)=>({index:i+1,start:'',end:''}));
     const next=M.normalize({schemaVersion:1,source:'pdf',student:p.student,schoolId:p.schoolId,termStartDate:start,totalWeeks:total,dayCount:p.dayCount,periods,courses:p.courses});
     if(!confirmReplace())return;
-    $('pdf-preview').close();pendingPdf=null;if(replace(next,'imported'))message('成功导入 '+next.courses.length+' 条 PDF 课程安排。');
+    $('pdf-preview').close();pendingPdf=null;replace(next,'imported');
   }catch(err){$('pdf-error').textContent=err.message;$('pdf-error').hidden=false;}
 };
 $('pdf-preview').addEventListener('close',()=>{pendingPdf=null;});
@@ -140,15 +138,15 @@ $('settings-form').onsubmit=e=>{
   try{
     if(M.monday(proposed)!==proposed)throw new Error('开学日期须为星期一');
     const next=M.normalize({...data,termStartDate:proposed,totalWeeks:total});
-    $('settings-dialog').close();if(replace(next,mode))message('设置已保存。');
+    $('settings-dialog').close();replace(next,mode);
   }catch(err){alert(err.message+'，请保留现有课程的全部周次。');}
 };
 $('backup').onclick=()=>{
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=el('a');
   a.href=url;a.download='星启课表-'+M.today()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);
 };
- $('demo').onclick=()=>{if(!confirmReplace())return;$('settings-dialog').close();if(replace(M.demo(),'demo'))message('已恢复示例课表。');};
- $('clear').onclick=()=>{if(!window.confirm('确定清除当前课表？未备份的课程将无法恢复。'))return;$('settings-dialog').close();const blank={...M.demo(),student:{term:''},courses:[]};if(replace(M.normalize(blank),'empty'))message('本地课表已清除。');};
+ $('demo').onclick=()=>{if(!confirmReplace())return;$('settings-dialog').close();replace(M.demo(),'demo');};
+ $('clear').onclick=()=>{if(!window.confirm('确定清除当前课表？未备份的课程将无法恢复。'))return;$('settings-dialog').close();const blank={...M.demo(),student:{term:''},courses:[]};replace(M.normalize(blank),'empty');};
 $('help').onclick=()=>$('help-dialog').showModal();
 for(const b of document.querySelectorAll('.close'))b.onclick=()=>b.closest('dialog').close();
 load();render();
