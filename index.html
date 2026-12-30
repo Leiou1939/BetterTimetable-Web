@@ -23,10 +23,13 @@
   <main>
     <input type="file" id="file" accept=".pdf,.json,.ics,application/pdf,application/json,text/calendar" hidden>
     <div id="status" role="status" aria-live="polite"></div>
-    <section class="schedule-card" aria-label="周课表">
+    <section id="empty-state" class="empty-state" aria-label="导入课表">
+      <button class="primary empty-import" id="empty-import" type="button"><span aria-hidden="true">＋</span> 导入课表</button>
+    </section>
+    <section id="schedule" class="schedule-card" aria-label="周课表" hidden>
       <div class="schedule-head">
         <div class="week-control"><button class="icon-btn" id="prev" aria-label="上一周">‹</button><div><label class="sr-only" for="week">周次</label><select id="week"></select><p id="range"></p></div><button class="icon-btn" id="next" aria-label="下一周">›</button></div>
-        <div class="right-controls"><button id="today" class="secondary">本周</button><button id="extra" class="secondary" type="button" hidden>其他课程</button><span id="count"></span></div>
+        <div class="right-controls"><button id="today" class="secondary">本周</button><button id="extra" class="secondary" type="button" hidden>其他课程</button></div>
       </div>
       <div class="grid-scroll" tabindex="0" aria-label="完整周课表"><div id="grid"></div></div>
       <div id="empty-week" hidden>本周没有课程，请切换至其他周次查看。</div>
@@ -35,12 +38,10 @@
   <dialog id="detail"><div class="dialog-top"><span class="eyebrow">课程详情</span><button class="icon-btn close" aria-label="关闭">×</button></div><div id="detail-body"></div><button class="primary full close">完成</button></dialog>
   <dialog id="extra-dialog"><div class="dialog-top"><h2>无固定节次课程</h2><button class="icon-btn close" aria-label="关闭">×</button></div><div id="extra-list"></div><button class="primary full close">完成</button></dialog>
   <dialog id="import-choice"><div class="dialog-top"><h2>导入课表</h2><button class="icon-btn close" aria-label="关闭">×</button></div>
-    <p class="muted">直接选择教务系统导出的原始课表文件，文件在设备上解析。</p>
     <label class="field">高校<select id="pdf-school"><option value="synu">沈阳师范大学</option><option value="sau">沈阳航空航天大学</option></select></label>
     <button class="primary full" id="choose-pdf">选择 PDF 课表</button>
     <div class="divider"></div>
     <button class="secondary full" id="choose-backup">导入 JSON 备份 / Android ICS</button>
-    <p class="muted">当前支持两校的文字层 PDF（Beta）；扫描件、XLS、DOCX 暂不支持。</p>
   </dialog>
   <dialog id="pdf-preview"><div class="dialog-top"><h2>核对 PDF 课表</h2><button class="icon-btn close" aria-label="关闭">×</button></div>
     <p id="pdf-summary" class="muted"></p><p id="pdf-warnings" class="pdf-warning" hidden></p>
@@ -48,8 +49,6 @@
     <form id="pdf-form">
       <label class="field">开学第一周的星期一<input type="date" id="pdf-start" required></label>
       <label class="field">学期总周数<input type="number" min="1" max="30" id="pdf-total" required></label>
-      <label class="check-field"><input type="checkbox" id="pdf-use-default"> 使用 Android 版默认作息时间（仅在与学校实际作息一致时勾选）</label>
-      <p class="muted">PDF 通常不含具体上下课时间。未勾选时只显示节次。请核对每门课程，确认后才会替换原课表。</p>
       <p id="pdf-error" role="alert" class="pdf-warning" hidden></p>
       <button class="primary full" type="submit">确认导入</button>
     </form>
@@ -62,7 +61,6 @@
     </form>
     <div class="divider"></div>
     <button class="secondary full" id="backup">导出 JSON 备份</button>
-    <button class="secondary full" id="demo">恢复示例课表</button>
     <button class="danger full" id="clear">清除本地课表</button>
     <button class="secondary full" id="help">使用帮助</button>
     <p class="muted">清除浏览器数据、无痕模式或更换设备可能导致课表丢失，请定期备份。</p>

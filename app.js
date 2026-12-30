@@ -1,17 +1,17 @@
 'use strict';
 const M=window.Timetable, $=id=>document.getElementById(id);
 const KEY='betterTimetable.web.v1';
-let data=M.demo(), mode='demo', week=1, persisted=false;
+function blankData(){return M.normalize({schemaVersion:1,termStartDate:M.monday(M.today()),totalWeeks:20,dayCount:7,periods:Array.from({length:10},(_,i)=>({index:i+1,start:'',end:''})),courses:[]});}
+let data=blankData(), mode='empty', week=1, persisted=false;
 function load(){
   try{
     const saved=localStorage.getItem(KEY);
     if(saved){
       const s=JSON.parse(saved);
-      if(s.mode==='empty'){mode='empty';data=M.normalize(s.data);}
-      else {data=M.normalize(s.data);mode=s.mode==='demo'?'demo':'imported';}
+      if(s.mode!=='demo'){data=M.normalize(s.data);mode=s.mode==='empty'||!data.courses.length?'empty':'imported';}
       persisted=true;
     }
-  }catch(e){message('无法恢复本地课表，请从示例或备份文件重新导入。',true);}
+  }catch(e){message('无法恢复本地课表，请重新导入课表或备份文件。',true);}
   week=M.currentWeek(data);
 }
 function message(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error);}
@@ -43,6 +43,10 @@ function courseCard(c,lane,count,rows){
   b.addEventListener('click',()=>showCourse(c));return b;
 }
 function render(){
+  const empty=mode==='empty'||!data.courses.length;
+  $('empty-state').hidden=!empty;$('schedule').hidden=empty;$('import').hidden=empty;
+  $('backup').disabled=empty;$('clear').disabled=empty;
+  if(empty){$('grid').replaceChildren();return;}
   const select=$('week');select.replaceChildren();
   for(let i=1;i<=data.totalWeeks;i++){const opt=el('option','', '第 '+i+' 周');opt.value=i;select.append(opt);}
   select.value=String(week);$('prev').disabled=week<=1;$('next').disabled=week>=data.totalWeeks;
@@ -50,8 +54,7 @@ function render(){
   $('range').textContent=compactDate(start)+' – '+compactDate(M.dateAt(start,6));
   const active=M.coursesFor(data,week), fixed=active.filter(c=>!M.isExtra(c));
   const rows=Math.max(1,...data.periods.map(p=>p.index),...data.courses.filter(c=>!M.isExtra(c)).map(c=>c.periodTo));
-  $('count').textContent=mode==='demo'?'示例课表':'';$('count').hidden=mode!=='demo';$('empty-week').hidden=active.length>0;
-  $('empty-week').textContent=mode==='empty'?'尚未导入课表，请点击顶部「导入课表」。':'本周没有课程，请切换至其他周次查看。';
+  $('empty-week').hidden=active.length>0;
   const g=$('grid');g.style.setProperty('--days',data.dayCount);g.style.setProperty('--rows',rows);g.replaceChildren();
   g.append(el('div','corner','节次'));
   const days=['周一','周二','周三','周四','周五','周六','周日'];
@@ -86,6 +89,7 @@ function confirmReplace(){return mode!=='imported'||window.confirm('当前课表
 $('prev').onclick=()=>setWeek(week-1);$('next').onclick=()=>setWeek(week+1);$('today').onclick=()=>setWeek(M.currentWeek(data));$('week').onchange=e=>setWeek(Number(e.target.value));
 let pendingPdf=null, selectedSchool='synu', importType='pdf', importing=false;
 $('import').onclick=()=>$('import-choice').showModal();
+$('empty-import').onclick=$('import').onclick;
 function pickFile(type){
   importType=type;selectedSchool=$('pdf-school').value;
   $('import-choice').close();
@@ -103,19 +107,19 @@ function previewPdf(result,school){
     const row=el('div','pdf-course');row.append(el('strong','',c.name),el('span','', (M.isExtra(c)?'无固定节次':['周一','周二','周三','周四','周五','周六','周日'][c.day]+' · 第 '+c.periodFrom+'–'+c.periodTo+' 节')+' · '+c.weekSpec));
     const extra=[c.teacher,(c.campus||'')+(c.room||'')].filter(Boolean).join(' · ');if(extra)row.append(el('small','',extra));list.append(row);
   }
-  $('pdf-start').value='';$('pdf-total').min=String(result.maxWeek);$('pdf-total').value=String(Math.max(20,result.maxWeek));$('pdf-use-default').checked=false;
+  $('pdf-start').value='';$('pdf-total').min=String(result.maxWeek);$('pdf-total').value=String(Math.max(20,result.maxWeek));
   $('pdf-error').hidden=true;$('pdf-preview').showModal();
 }
 $('file').addEventListener('change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f||importing)return;
   const isPdf=importType==='pdf'||/\.pdf$/i.test(f.name)||f.type==='application/pdf';
   if(f.size>(isPdf?window.TimetablePDF.MAX_FILE:3*1024*1024)){message('文件过大，请选择不超过 '+(isPdf?'12':'3')+' MB 的文件。',true);return;}
-  importing=true;$('import').disabled=true;
+  importing=true;$('import').disabled=true;$('empty-import').disabled=true;
   try{
     if(isPdf){message('正在本地解析 PDF，请稍候…');const result=await window.TimetablePDF.parse(await f.arrayBuffer());message('');previewPdf(result,selectedSchool);}
     else {const next=M.parse(await f.text());if(!confirmReplace())return;replace(next,'imported');}
   }catch(err){message('导入失败：'+err.message+' 原有课表未修改。',true);}
-  finally{importing=false;$('import').disabled=false;}
+  finally{importing=false;$('import').disabled=false;$('empty-import').disabled=false;}
 });
 $('pdf-form').onsubmit=e=>{
   e.preventDefault();if(!pendingPdf)return;
@@ -125,7 +129,7 @@ $('pdf-form').onsubmit=e=>{
     const p=pendingPdf;
     if(total<p.maxWeek)throw new Error('学期总周数不能小于课程的最晚周次。');
     const maxPeriod=Math.max(10,...p.courses.map(c=>c.periodTo));
-    const periods=$('pdf-use-default').checked?undefined:Array.from({length:maxPeriod},(_,i)=>({index:i+1,start:'',end:''}));
+    const periods=Array.from({length:maxPeriod},(_,i)=>({index:i+1,start:'',end:''}));
     const next=M.normalize({schemaVersion:1,source:'pdf',student:p.student,schoolId:p.schoolId,termStartDate:start,totalWeeks:total,dayCount:p.dayCount,periods,courses:p.courses});
     if(!confirmReplace())return;
     $('pdf-preview').close();pendingPdf=null;replace(next,'imported');
@@ -145,8 +149,7 @@ $('backup').onclick=()=>{
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=el('a');
   a.href=url;a.download='星启课表-'+M.today()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);
 };
- $('demo').onclick=()=>{if(!confirmReplace())return;$('settings-dialog').close();replace(M.demo(),'demo');};
- $('clear').onclick=()=>{if(!window.confirm('确定清除当前课表？未备份的课程将无法恢复。'))return;$('settings-dialog').close();const blank={...M.demo(),student:{term:''},courses:[]};replace(M.normalize(blank),'empty');};
+$('clear').onclick=()=>{if(!window.confirm('确定清除当前课表？未备份的课程将无法恢复。'))return;$('settings-dialog').close();replace(blankData(),'empty');};
 $('extra').onclick=()=>$('extra-dialog').showModal();
 $('help').onclick=()=>{$('settings-dialog').close();$('help-dialog').showModal();};
 for(const b of document.querySelectorAll('.close'))b.onclick=()=>b.closest('dialog').close();
